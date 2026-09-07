@@ -124,13 +124,23 @@ export default function MyShift() {
         {(shift.workers || []).length === 0 ? (
           <p className="text-sm text-muted">{t('workers.noneSelected')}</p>
         ) : (
-          <div className="flex flex-wrap gap-2">
-            {shift.workers.map((w) => (
-              <span key={String(w.workerId)} className="chip">
-                {w.name}
-                <span className="text-muted">· {t(`jobTitles.${w.jobTitle || 'other'}`)}</span>
-              </span>
-            ))}
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th className="sticky-col">{t('workers.name')}</th>
+                  <th>{t('workers.jobTitle')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shift.workers.map((w) => (
+                  <tr key={String(w.workerId)}>
+                    <td className="sticky-col font-semibold">{w.name}</td>
+                    <td className="text-muted">{t(`jobTitles.${w.jobTitle || 'other'}`)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
       </div>
@@ -138,23 +148,63 @@ export default function MyShift() {
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="card">
           <h2 className="mb-3 text-sm font-bold">{t('shift.byPayment')}</h2>
-          <dl className="space-y-2">
-            <Line label={t('paymentMethods.cash')} value={money(s.cash)} />
-            <Line label={t('paymentMethods.card')} value={money(s.card)} />
-            <Line label={t('paymentMethods.wallet')} value={money(s.wallet)} />
-            <div className="border-t border-line pt-2">
-              <Line label={t('shift.openingCash')} value={money(shift.openingCash)} />
-              <Line label={t('shift.expectedCash')} value={money(s.expectedCash)} bold />
-            </div>
-          </dl>
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th className="sticky-col">{t('filters.paymentMethod')}</th>
+                  <th>{t('common.value')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td className="sticky-col">{t('paymentMethods.cash')}</td>
+                  <td className="tabular-nums">{money(s.cash)}</td>
+                </tr>
+                <tr>
+                  <td className="sticky-col">{t('paymentMethods.card')}</td>
+                  <td className="tabular-nums">{money(s.card)}</td>
+                </tr>
+                <tr>
+                  <td className="sticky-col">{t('paymentMethods.wallet')}</td>
+                  <td className="tabular-nums">{money(s.wallet)}</td>
+                </tr>
+                <tr>
+                  <td className="sticky-col">{t('shift.openingCash')}</td>
+                  <td className="tabular-nums">{money(shift.openingCash)}</td>
+                </tr>
+                <tr className="font-bold">
+                  <td className="sticky-col">{t('shift.expectedCash')}</td>
+                  <td className="tabular-nums">{money(s.expectedCash)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
 
         <div className="card">
           <h2 className="mb-3 text-sm font-bold">{t('shift.current')}</h2>
-          <dl className="space-y-2">
-            <Line label={t('shift.stillOpen')} value={num(s.openCount)} />
-            <Line label={t('shift.voided')} value={num(s.voidedCount)} />
-          </dl>
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th className="sticky-col">{t('common.status')}</th>
+                  <th>{t('common.count')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td className="sticky-col">{t('shift.stillOpen')}</td>
+                  <td className="tabular-nums">{num(s.openCount)}</td>
+                </tr>
+                <tr>
+                  <td className="sticky-col">{t('shift.voided')}</td>
+                  <td className="tabular-nums">{num(s.voidedCount)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
           {s.openCount > 0 && (
             <p className="mt-3 rounded-xl bg-warn-soft px-3 py-2 text-xs font-semibold text-warn">
               {t('errors.OPEN_ORDERS_EXIST')}

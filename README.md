@@ -166,10 +166,11 @@ MONGO_URI="<الرابط من Vercel>" npm run seed:reset
 │   ├── auth/AuthContext.jsx
 │   ├── hooks/useApi.js       تحميل بحالات loading/error/إلغاء
 │   ├── components/           Layout · FilterBar · charts · StocktakeRow · ui
-│   └── pages/                Login · Tables · OrderScreen · MyShift
-│                             Dashboard · Reports · Inventory · Recipes
-│                             Stocktakes · StocktakeDetail · Movements
-│                             MenuAdmin · Staff · AuditLog
+│   └── pages/                Login · ForgotPassword · ResetPassword
+│                             Tables · OrderScreen · MyShift
+│                             Dashboard · Daily · Reports · Expenses
+│                             Inventory · Recipes · Stocktakes
+│                             StocktakeDetail · Movements · MenuAdmin · Staff
 │
 ├── vercel.json  vite.config.js  tailwind.config.js  postcss.config.js
 └── .env.example
@@ -184,8 +185,12 @@ MONGO_URI="<الرابط من Vercel>" npm run seed:reset
 واحد («عدد الطاولات») — بيزوّد الناقص ويعطّل الزيادة، والطاولة اللي عليها
 فاتورة مفتوحة مابتتعطّلش.
 
-**دمج الطاولات:** الكاشير يقدر يضم أكتر من طاولة على فاتورة واحدة والحساب
-يبقى عليهم سوا. لو الطاولة عليها فاتورة مفتوحة، أصنافها بتتنقل للفاتورة
+الطاولات المعطّلة بتبان في قسم لوحدها مع زرار **«رجّعها»** — فلو ظبطت العدد
+غلط، ترجّعهم في ثانية وفواتيرهم القديمة محفوظة.
+
+**دمج الطاولات:** من شاشة الطاولات نفسها — حدّد الطاولات اللي عايزها بالمربعات
+واضغط «ادمج المحدّد»، وهيبقوا على فاتورة واحدة والحساب عليهم سوا.
+(تقدر برضه تدمج من جوّه الفاتورة نفسها.) لو الطاولة عليها فاتورة مفتوحة، أصنافها بتتنقل للفاتورة
 الأساسية وفاتورتها بتتقفل كـ `merged` — ومستبعدة من التقارير عشان نفس
 البيع مايتعدّش مرتين. وفيه فك دمج برضه.
 
@@ -335,13 +340,14 @@ APP_URL=https://your-project.vercel.app
 | المجموعة | الاختبارات | النتيجة |
 |---|:--:|:--:|
 | معايير القبول (API) | 79 | ✅ |
-| الواجهة في متصفح حقيقي | 64 | ✅ |
+| الواجهة في متصفح حقيقي | 66 | ✅ |
 | الأمان (اختبار هجومي) | 65 | ✅ |
 | الأدوار المتوازية والتزامن | 41 | ✅ |
 | المزايا الجديدة (أنواع · دمج · عمّال · طاولات) | 32 | ✅ |
 | المكاييل والمصروفات واليومية | 33 | ✅ |
 | نسيت الباسورد وتحكّم الحسابات | 21 | ✅ |
-| **الإجمالي** | **335** | **✅** |
+| الطاولات والدمج من القايمة | 10 | ✅ |
+| **الإجمالي** | **345** | **✅** |
 
 | # | المعيار | النتيجة |
 |:--:|---|:--:|

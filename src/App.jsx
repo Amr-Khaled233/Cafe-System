@@ -21,7 +21,6 @@ import MenuAdmin from './pages/MenuAdmin.jsx';
 import Staff from './pages/Staff.jsx';
 import Expenses from './pages/Expenses.jsx';
 import Daily from './pages/Daily.jsx';
-import AuditLog from './pages/AuditLog.jsx';
 
 function FullScreenLoader() {
   const { t } = useI18n();
@@ -89,7 +88,6 @@ export default function App() {
         <Route path="/staff" element={<RequireManager><Staff /></RequireManager>} />
         <Route path="/daily" element={<RequireManager><Daily /></RequireManager>} />
         <Route path="/expenses" element={<RequireManager><Expenses /></RequireManager>} />
-        <Route path="/audit" element={<RequireManager><AuditLog /></RequireManager>} />
       </Route>
 
       {/* أي حد بيدخل بيروح على الطاولات على طول */}

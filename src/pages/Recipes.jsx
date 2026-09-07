@@ -3,7 +3,7 @@ import { useI18n } from '../i18n/index.jsx';
 import { useApi, useAction } from '../hooks/useApi.js';
 import { api } from '../api/client.js';
 import { PageHeader } from '../components/Layout.jsx';
-import { EmptyState, ErrorState, InlineError, Skeleton, SkeletonTable, useToast } from '../components/ui.jsx';
+import { EmptyState, ErrorState, InlineError, SkeletonTable, useToast } from '../components/ui.jsx';
 
 /** بيحسب تكلفة وصفة والحد الأقصى للأكواب من الأرصدة الحالية */
 function evaluate(lines, ingById) {
@@ -105,40 +105,51 @@ export default function Recipes() {
     <div>
       <PageHeader title={t('recipes.title')} subtitle={t('recipes.subtitle')} />
 
-      <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
-        {/* قائمة الأصناف */}
+      <div className="grid gap-4 xl:grid-cols-[420px_1fr]">
+        {/* قائمة الأصناف كجدول — التكلفة والهامش قدامك من غير ما تفتح حاجة */}
         <div className="card">
           <h2 className="mb-2 text-sm font-bold">{t('menuAdmin.items')}</h2>
-          {menu.loading && <Skeleton className="h-64" />}
+          {menu.loading && <SkeletonTable rows={8} cols={4} />}
           {menu.error && <ErrorState error={menu.error} onRetry={menu.reload} />}
-          <div className="max-h-[60vh] space-y-1 overflow-y-auto">
-            {(menu.data || []).map((m) => (
-              <button
-                key={m._id}
-                type="button"
-                onClick={() => setSelectedId(m._id)}
-                className={`flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl px-3 text-start text-sm font-semibold ${
-                  selectedId === m._id ? 'bg-accent text-white' : 'hover:bg-surface2'
-                }`}
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate">
-                    {name(m)}
-                    {m.variants?.length > 0 && (
-                      <span className="ms-1 text-xs font-normal opacity-70">({num(m.variants.length)})</span>
-                    )}
-                  </span>
-                  {/* التكلفة والهامش على طول في القايمة — تعرف بيكلفك كام قبل ما تفتحه */}
-                  <span className="block text-[11px] font-normal opacity-70">
-                    <span className="tabular-nums">{money2(itemCost(m))}</span>
-                    {' → '}
-                    <span className="tabular-nums">{pct(itemMargin(m))}</span>
-                  </span>
-                </span>
-                <span className="shrink-0 tabular-nums opacity-70">{money(m.price)}</span>
-              </button>
-            ))}
-          </div>
+
+          {!menu.loading && (menu.data || []).length > 0 && (
+            <div className="table-wrap max-h-[62vh] overflow-y-auto">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th className="sticky-col">{t('common.item')}</th>
+                    <th>{t('recipes.variants')}</th>
+                    <th>{t('common.price')}</th>
+                    <th>{t('common.cost')}</th>
+                    <th>{t('common.margin')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(menu.data || []).map((m) => {
+                    const cost = itemCost(m);
+                    const margin = itemMargin(m);
+                    return (
+                      <tr
+                        key={m._id}
+                        onClick={() => setSelectedId(m._id)}
+                        className={`cursor-pointer ${selectedId === m._id ? 'bg-accent/15' : ''}`}
+                      >
+                        <td className="sticky-col font-semibold">{name(m)}</td>
+                        <td className="tabular-nums text-muted">
+                          {m.variants?.length ? num(m.variants.length) : '—'}
+                        </td>
+                        <td className="tabular-nums">{money(m.price)}</td>
+                        <td className="tabular-nums">{money2(cost)}</td>
+                        <td className={`tabular-nums font-semibold ${margin < 40 ? 'text-warn' : 'text-good'}`}>
+                          {pct(margin)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
 
         {/* المحرّر */}

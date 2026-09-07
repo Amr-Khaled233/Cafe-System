@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useI18n } from '../i18n/index.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
@@ -33,9 +33,17 @@ export default function Tables() {
   const { push } = useToast();
   const { run, busy, error: actionError, clearError } = useAction();
 
-  const { data, loading, error, reload } = useApi('/tables');
+  const { data, loading, error, reload } = useApi('/tables?active=all');
   const [manageOpen, setManageOpen] = useState(false);
   const [disableFor, setDisableFor] = useState(null);
+  const [picked, setPicked] = useState([]);
+  const [mergeConfirm, setMergeConfirm] = useState(false);
+
+  const active = useMemo(() => (data || []).filter((x) => x.active !== false), [data]);
+  const disabled = useMemo(() => (data || []).filter((x) => x.active === false), [data]);
+
+  const minutesOf = (iso) => (iso ? Math.max(0, Math.round((now - new Date(iso).getTime()) / 60000)) : null);
+  const toggle = (id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
 
   /** يفتح فاتورة جديدة أو يروح على المفتوحة (حتى لو الطاولة مدموجة) */
   const openTable = async (table) => {
@@ -48,11 +56,35 @@ export default function Tables() {
     }
   };
 
-  const minutesOf = (iso) => (iso ? Math.max(0, Math.round((now - new Date(iso).getTime()) / 60000)) : null);
+  /**
+   * دمج المحدّد على فاتورة واحدة.
+   * بنبدأ من الطاولة اللي عليها فاتورة مفتوحة لو فيه واحدة — عشان أصنافها
+   * ما تتنقلش من غير داعي؛ ولو كلهم فاضيين بنفتح فاتورة على الأولى.
+   */
+  const mergePicked = async () => {
+    clearError();
+    try {
+      const chosen = active.filter((x) => picked.includes(String(x._id)));
+      const withBill = chosen.find((x) => x.openOrder);
+      const primary = withBill || chosen[0];
+
+      const orderId =
+        primary.openOrder?._id || (await run(() => api.post('/orders', { tableId: primary._id })))._id;
+
+      const rest = chosen.filter((x) => String(x._id) !== String(primary._id)).map((x) => x._id);
+      if (rest.length) await run(() => api.post(`/orders/${orderId}/merge`, { tableIds: rest }));
+
+      setPicked([]);
+      setMergeConfirm(false);
+      navigate(`/orders/${orderId}`);
+    } catch {
+      setMergeConfirm(false);
+    }
+  };
 
   return (
     <div className="space-y-4">
-      <PageHeader title={t('tables.title')}>
+      <PageHeader title={t('tables.title')} subtitle={t('tables.mergeSelectHint')}>
         {isManager && (
           <button type="button" className="btn-ghost btn-sm" onClick={() => setManageOpen(true)}>
             {t('tables.manage')}
@@ -63,19 +95,49 @@ export default function Tables() {
       <InlineError error={actionError} />
       {error && <ErrorState error={error} onRetry={reload} />}
 
-      <div className="card">
-        {loading && <SkeletonTable rows={8} cols={5} />}
+      {/* شريط الدمج — بيظهر أول ما تحدّد طاولتين */}
+      {picked.length > 0 && (
+        <div className="sticky top-16 z-20 flex flex-wrap items-center gap-3 rounded-2xl border border-accent/40 bg-accent/10 p-3">
+          <span className="text-sm font-semibold">
+            {t('tables.selected', { n: num(picked.length) })}
+          </span>
+          <span className="flex-1" />
+          <button type="button" className="btn-ghost btn-sm" onClick={() => setPicked([])}>
+            {t('common.cancel')}
+          </button>
+          <button
+            type="button"
+            className="btn-primary btn-sm"
+            disabled={busy || picked.length < 2}
+            onClick={() => setMergeConfirm(true)}
+          >
+            {t('tables.mergeSelected')}
+          </button>
+        </div>
+      )}
 
-        {!loading && !error && data?.length === 0 && (
+      <div className="card">
+        {loading && <SkeletonTable rows={8} cols={6} />}
+
+        {!loading && !error && active.length === 0 && (
           <EmptyState icon="▦" title={t('tables.empty')} hint={t('tables.emptyHint')} />
         )}
 
-        {!loading && data?.length > 0 && (
+        {!loading && active.length > 0 && (
           <div className="table-wrap">
             <table className="table">
               <thead>
                 <tr>
-                  <th className="sticky-col">{t('tables.table')}</th>
+                  <th className="sticky-col w-10">
+                    {/* تحديد الكل — مفيد لما تدمج ركن كامل */}
+                    <input
+                      type="checkbox"
+                      aria-label={t('common.all')}
+                      checked={picked.length > 0 && picked.length === active.length}
+                      onChange={(e) => setPicked(e.target.checked ? active.map((x) => String(x._id)) : [])}
+                    />
+                  </th>
+                  <th>{t('tables.table')}</th>
                   <th>{t('common.status')}</th>
                   <th>{t('tables.seats')}</th>
                   <th>{t('tables.currentTotal')}</th>
@@ -85,11 +147,21 @@ export default function Tables() {
                 </tr>
               </thead>
               <tbody>
-                {data.map((tb) => {
+                {active.map((tb) => {
                   const open = tb.openOrder;
+                  const checked = picked.includes(String(tb._id));
                   return (
-                    <tr key={tb._id} className={open ? 'bg-warn-soft' : ''}>
+                    <tr key={tb._id} className={checked ? 'bg-accent/10' : open ? 'bg-warn-soft' : ''}>
                       <td className="sticky-col">
+                        <input
+                          type="checkbox"
+                          aria-label={`${t('tables.table')} ${tb.number}`}
+                          checked={checked}
+                          onChange={() => toggle(String(tb._id))}
+                        />
+                      </td>
+
+                      <td>
                         <span className="text-base font-bold tabular-nums">{num(tb.number)}</span>
                         {tb.name && <span className="ms-2 text-xs text-muted">{tb.name}</span>}
                       </td>
@@ -105,11 +177,8 @@ export default function Tables() {
                       </td>
 
                       <td className="tabular-nums text-muted">{num(tb.seats)}</td>
-
                       <td className="tabular-nums font-bold">{open ? money(open.total) : '—'}</td>
-
                       <td className="tabular-nums text-muted">{open ? num(open.itemsCount) : '—'}</td>
-
                       <td className="tabular-nums text-muted">
                         {open ? duration(minutesOf(open.openedAt)) : '—'}
                       </td>
@@ -144,9 +213,54 @@ export default function Tables() {
         )}
       </div>
 
+      {/* الطاولات المعطّلة — عشان ما تختفيش من غير ما تعرف فين راحت */}
+      {isManager && disabled.length > 0 && (
+        <div className="card">
+          <h2 className="mb-1 text-sm font-bold">{t('tables.disabledTables')}</h2>
+          <p className="mb-3 text-xs text-muted">{t('tables.disabledHint')}</p>
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th className="sticky-col">{t('tables.table')}</th>
+                  <th>{t('tables.seats')}</th>
+                  <th>{t('common.actions')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {disabled.map((tb) => (
+                  <tr key={tb._id} className="opacity-70">
+                    <td className="sticky-col font-bold tabular-nums">{num(tb.number)}</td>
+                    <td className="tabular-nums text-muted">{num(tb.seats)}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn-ghost btn-sm"
+                        disabled={busy}
+                        onClick={async () => {
+                          try {
+                            await run(() => api.patch(`/tables/${tb._id}`, { active: true }));
+                            push({ message: t('tables.restored', { number: num(tb.number) }) });
+                            reload();
+                          } catch {
+                            /* معروض فوق */
+                          }
+                        }}
+                      >
+                        {t('tables.restore')}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
       <ManageTablesDialog
         open={manageOpen}
-        current={data?.length || 0}
+        current={active.length}
         busy={busy}
         error={actionError}
         onClose={() => {
@@ -158,6 +272,17 @@ export default function Tables() {
           reload();
         }}
         run={run}
+      />
+
+      <ConfirmDialog
+        open={mergeConfirm}
+        title={t('tables.merge')}
+        message={t('tables.mergeConfirm')}
+        confirmLabel={t('tables.merge')}
+        danger={false}
+        busy={busy}
+        onCancel={() => setMergeConfirm(false)}
+        onConfirm={mergePicked}
       />
 
       <ConfirmDialog
@@ -203,7 +328,10 @@ function ManageTablesDialog({ open, current, busy, error, onClose, onDone, run }
       }
     >
       <div className="space-y-5">
-        {/* ظبط العدد الإجمالي */}
+        <p className="rounded-xl bg-surface2 p-3 text-xs text-muted">
+          {t('tables.currentCount', { n: num(current) })}
+        </p>
+
         <div>
           <span className="label">{t('tables.setCount')}</span>
           <p className="mb-2 text-xs text-muted">{t('tables.setCountHint')}</p>
@@ -239,7 +367,6 @@ function ManageTablesDialog({ open, current, busy, error, onClose, onDone, run }
           </div>
         </div>
 
-        {/* إضافة طاولة واحدة */}
         <div className="border-t border-line pt-4">
           <span className="label">{t('tables.addTable')}</span>
           <div className="flex gap-2">

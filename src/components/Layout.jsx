@@ -23,10 +23,8 @@ function navItemsFor(role) {
     { to: '/inventory', key: 'inventory', icon: '▤' },
     { to: '/recipes', key: 'recipes', icon: '☕' },
     { to: '/stocktakes', key: 'stocktakes', icon: '✓' },
-    { to: '/movements', key: 'movements', icon: '⇅' },
     { to: '/menu', key: 'menu', icon: '☰' },
     { to: '/staff', key: 'staff', icon: '☺' },
-    { to: '/audit', key: 'audit', icon: '⏱' },
   ];
 }
 
