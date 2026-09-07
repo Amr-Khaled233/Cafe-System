@@ -22,6 +22,7 @@ export default function Staff() {
 
   const users = useApi('/users');
   const emailStatus = useApi('/users/email-status');
+  const activeShift = useApi('/shifts/active');
   const [revokeFor, setRevokeFor] = useState(null);
   const workers = useApi('/workers?active=all');
   const [workerDialog, setWorkerDialog] = useState(null);
@@ -46,6 +47,56 @@ export default function Staff() {
           {t('staff.emailNotSetUp')}
         </p>
       )}
+
+      {/* ---------- مين شغّال دلوقتي ---------- */}
+      <div className="card">
+        <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-bold">{t('shift.activeNow')}</h2>
+          <button type="button" className="btn-ghost btn-sm" onClick={() => activeShift.reload()}>
+            {t('common.retry')}
+          </button>
+        </div>
+        <p className="mb-3 text-xs text-muted">{t('shift.oneCashierRule')}</p>
+
+        {activeShift.loading && <SkeletonTable rows={1} cols={5} />}
+
+        {!activeShift.loading && !activeShift.data?.shift && (
+          <EmptyState icon="◷" title={t('shift.nobodyWorking')} hint={t('shift.nobodyHint')} />
+        )}
+
+        {!activeShift.loading && activeShift.data?.shift && (
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th className="sticky-col">{t('daily.staff')}</th>
+                  <th>{t('shift.since')}</th>
+                  <th>{t('workers.onShift')}</th>
+                  <th>{t('shift.ordersCount')}</th>
+                  <th>{t('shift.collected')}</th>
+                  <th>{t('shift.expectedCash')}</th>
+                  <th>{t('shift.openBills')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td className="sticky-col font-bold">{activeShift.data.shift.userId?.name}</td>
+                  <td className="tabular-nums">{date(activeShift.data.shift.startedAt, { timeStyle: 'short' })}</td>
+                  <td className="max-w-[240px] truncate text-muted">
+                    {(activeShift.data.shift.workers || []).length
+                      ? activeShift.data.shift.workers.map((w) => w.name).join(t('common.listSeparator'))
+                      : '—'}
+                  </td>
+                  <td className="tabular-nums">{num(activeShift.data.summary?.ordersCount)}</td>
+                  <td className="tabular-nums font-semibold">{money(activeShift.data.summary?.total)}</td>
+                  <td className="tabular-nums">{money(activeShift.data.summary?.expectedCash)}</td>
+                  <td className="tabular-nums">{num(activeShift.data.summary?.openCount)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
 
       {/* ---------- الحسابات ---------- */}
       <div className="card">

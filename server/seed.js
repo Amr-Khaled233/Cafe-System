@@ -109,10 +109,16 @@ const MENU = [
 ];
 
 const WORKERS = [
+  // باريستا — دول اللي بيعملوا المشاريب
   { name: 'محمود حسن', jobTitle: 'barista', phone: '01001234567' },
   { name: 'كريم سعيد', jobTitle: 'barista', phone: '01112345678' },
   { name: 'مصطفى عادل', jobTitle: 'barista', phone: '01223456789' },
+  { name: 'إسلام رمضان', jobTitle: 'barista', phone: '01098765432' },
+  { name: 'عمر شريف', jobTitle: 'barista', phone: '01187654321' },
+  { name: 'زياد ماهر', jobTitle: 'barista', phone: '01276543210' },
+  // مطبخ وخدمة
   { name: 'أميرة فؤاد', jobTitle: 'kitchen', phone: '01034567890' },
+  { name: 'نورا حمدي', jobTitle: 'kitchen', phone: '01123456780' },
   { name: 'يوسف طارق', jobTitle: 'waiter', phone: '01145678901' },
   { name: 'هبة سمير', jobTitle: 'waiter', phone: '01256789012' },
 ];
@@ -277,10 +283,11 @@ async function main() {
       endedAt.setHours(23, 59, 0, 0);
       // مين كان شغّال في الشيفت ده — 2 لـ 3 عمّال
       const onShift = [...workers].sort(() => Math.random() - 0.5).slice(0, Math.floor(rnd(2, 4)));
+      // كل الشيفتات بتتقفل هنا؛ بنفتح واحد بس في الآخر
       shift = await Shift.create({
         userId: user._id,
         startedAt,
-        endedAt: daysAgo === 0 ? null : endedAt,
+        endedAt,
         openingCash: 500,
         workers: onShift.map((w) => ({ workerId: w._id, name: w.name, jobTitle: w.jobTitle })),
       });
@@ -397,6 +404,22 @@ async function main() {
   // خامتين تحت حد التنبيه عشان شاشة المخزون تبان فيها حالات حقيقية
   await Ingredient.updateOne({ _id: ing.mint._id }, { minQty: 5000 });
   await Ingredient.updateOne({ _id: ing.cocoa._id }, { minQty: 4000 });
+
+  /* ---------- شيفت واحد مفتوح للنهاردة ---------- */
+  // بنقفل أي شيفت لسه مفتوح من اللوب فوق، وبعدين نفتح واحد بس
+  await Shift.updateMany({ endedAt: null }, { $set: { endedAt: new Date(Date.now() - 60000) } });
+
+  const todayStart = new Date();
+  todayStart.setHours(9, 0, 0, 0);
+  const onDuty = workers.filter((w) => w.jobTitle === 'barista').slice(0, 2);
+  const openShift = await Shift.create({
+    userId: reception._id,
+    startedAt: todayStart,
+    endedAt: null,
+    openingCash: 500,
+    workers: onDuty.map((w) => ({ workerId: w._id, name: w.name, jobTitle: w.jobTitle })),
+  });
+  console.log(`[seed] open shift: ${reception.name} + ${onDuty.map((w) => w.name).join(' / ')}`);
 
   /* ---------- المصروفات ---------- */
   const EXPENSES = [

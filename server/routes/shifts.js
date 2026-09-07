@@ -62,6 +62,20 @@ router.post(
     const existing = await Shift.findOne({ userId: req.user.id, endedAt: null });
     if (existing) return fail(res, 'SHIFT_ALREADY_OPEN', 409);
 
+    /**
+     * 🔒 كاشير واحد بس في نفس الوقت.
+     * لو اتنين فتحوا شيفت مع بعض، الدرج بيبقى مشترك ومحدش يقدر يقول
+     * الفرق بتاع مين — فالنظام بيمنع ده من الأساس.
+     */
+    const other = await Shift.findOne({ endedAt: null }).populate('userId', 'name');
+    if (other) {
+      return res.status(409).json({
+        error: 'Another shift is open',
+        code: 'ANOTHER_SHIFT_OPEN',
+        details: { name: other.userId?.name || '', startedAt: other.startedAt },
+      });
+    }
+
     const openingCash = Number(req.body?.openingCash ?? 0);
     if (!Number.isFinite(openingCash) || openingCash < 0) return fail(res, 'INVALID_CASH', 400);
 
@@ -141,6 +155,23 @@ router.patch(
     });
 
     res.json({ shift, summary: await summarizeShift(shift) });
+  })
+);
+
+/**
+ * GET /api/shifts/active (مدير)
+ * مين شغّال دلوقتي: الكاشير · من إمتى · العمّال · اللي اتحصّل لحد دلوقتي.
+ */
+router.get(
+  '/active',
+  managerOnly,
+  wrap(async (req, res) => {
+    const shift = await Shift.findOne({ endedAt: null }).populate('userId', 'name role').lean();
+    if (!shift) return res.json({ shift: null, summary: null });
+    res.json({
+      shift,
+      summary: await summarizeShift({ _id: shift._id, openingCash: shift.openingCash }),
+    });
   })
 );
 

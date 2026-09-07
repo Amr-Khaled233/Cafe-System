@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useI18n } from '../i18n/index.jsx';
 import { useApi, useAction } from '../hooks/useApi.js';
@@ -30,6 +30,21 @@ export default function MenuAdmin() {
   const [itemDialog, setItemDialog] = useState(null); // null | {} | item
   const [catDialog, setCatDialog] = useState(null);
   const [disableFor, setDisableFor] = useState(null);
+  const openedFromLink = useRef(false);
+
+  /**
+   * لينك «غيّر السعر» من الإحصائيات بيجي بـ ?edit=<id> — بنفتح نافذة الصنف
+   * على طول بدل ما المستخدم يدوّر عليه في القايمة.
+   */
+  useEffect(() => {
+    const id = get('edit');
+    if (!id || openedFromLink.current || !menu.data?.length) return;
+    const item = menu.data.find((m) => String(m._id) === String(id));
+    if (item) {
+      setItemDialog(item);
+      openedFromLink.current = true;
+    }
+  }, [get('edit'), menu.data]);
 
   const catById = Object.fromEntries((cats.data || []).map((c) => [c._id, c]));
 
@@ -95,7 +110,7 @@ export default function MenuAdmin() {
                         <button type="button" className="btn-ghost btn-sm" onClick={() => setItemDialog(m)}>
                           {t('common.edit')}
                         </button>
-                        <Link className="btn-ghost btn-sm" to="/recipes">
+                        <Link className="btn-ghost btn-sm" to={`/recipes?item=${m._id}`}>
                           {t('menuAdmin.editRecipe')}
                         </Link>
                         {m.available && (
@@ -137,6 +152,7 @@ export default function MenuAdmin() {
         onClose={() => {
           setItemDialog(null);
           clearError();
+          if (get('edit')) set('edit', null);
         }}
         onSubmit={async (body) => {
           try {

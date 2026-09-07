@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useI18n } from '../i18n/index.jsx';
 import { useApi, useAction } from '../hooks/useApi.js';
 import { api } from '../api/client.js';
@@ -33,7 +34,21 @@ export default function Recipes() {
 
   const menu = useApi('/menu');
   const ingredients = useApi('/ingredients');
-  const [selectedId, setSelectedId] = useState(null);
+  /**
+   * الصنف المختار بيتخزّن في الرابط (?item=) مش في الحالة.
+   * كده لينك «شوف الوصفة» من الإحصائيات بيفتح الوصفة جاهزة ومعلّم عليها،
+   * والرابط نفسه قابل للمشاركة والرجوع للخلف بيشتغل.
+   */
+  const [params, setParams] = useSearchParams();
+  const selectedId = params.get('item') || null;
+  const rowRef = useRef(null);
+
+  const setSelectedId = (id) => {
+    const next = new URLSearchParams(params);
+    if (id) next.set('item', id);
+    else next.delete('item');
+    setParams(next, { replace: true });
+  };
 
   const [base, setBase] = useState([]);
   const [variants, setVariants] = useState([]);
@@ -54,6 +69,13 @@ export default function Recipes() {
       }))
     );
   }, [recipe.data]);
+
+  // لو جاي من لينك، بننزّل القايمة على الصنف المختار عشان يبان
+  useEffect(() => {
+    if (selectedId && rowRef.current) {
+      rowRef.current.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+  }, [selectedId, menu.data]);
 
   const ingById = Object.fromEntries((ingredients.data || []).map((i) => [i._id, i]));
 
@@ -131,8 +153,11 @@ export default function Recipes() {
                     return (
                       <tr
                         key={m._id}
+                        ref={selectedId === m._id ? rowRef : null}
                         onClick={() => setSelectedId(m._id)}
-                        className={`cursor-pointer ${selectedId === m._id ? 'bg-accent/15' : ''}`}
+                        className={`cursor-pointer ${
+                          selectedId === m._id ? 'bg-accent/20 font-bold' : ''
+                        }`}
                       >
                         <td className="sticky-col font-semibold">{name(m)}</td>
                         <td className="tabular-nums text-muted">

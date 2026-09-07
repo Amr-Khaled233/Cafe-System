@@ -128,15 +128,7 @@ export default function Tables() {
             <table className="table">
               <thead>
                 <tr>
-                  <th className="sticky-col w-10">
-                    {/* تحديد الكل — مفيد لما تدمج ركن كامل */}
-                    <input
-                      type="checkbox"
-                      aria-label={t('common.all')}
-                      checked={picked.length > 0 && picked.length === active.length}
-                      onChange={(e) => setPicked(e.target.checked ? active.map((x) => String(x._id)) : [])}
-                    />
-                  </th>
+                  <th className="sticky-col w-10" />
                   <th>{t('tables.table')}</th>
                   <th>{t('common.status')}</th>
                   <th>{t('tables.seats')}</th>

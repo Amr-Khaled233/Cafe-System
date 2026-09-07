@@ -147,10 +147,11 @@ export default function Dashboard() {
                   </td>
                   <td>
                     <div className="flex gap-1">
-                      <Link className="btn-ghost btn-sm" to="/menu">
+                      {/* اللينكات بتفتح الصنف نفسه جاهز، مش الصفحة وبس */}
+                      <Link className="btn-ghost btn-sm" to={`/menu?edit=${r.menuItemId}`}>
                         {t('dashboard.setPrice')}
                       </Link>
-                      <Link className="btn-ghost btn-sm" to="/recipes">
+                      <Link className="btn-ghost btn-sm" to={`/recipes?item=${r.menuItemId}`}>
                         {t('dashboard.setCost')}
                       </Link>
                     </div>
