@@ -20,7 +20,7 @@ import {
 const STATUS_CLASS = { out: 'badge-out', low: 'badge-low', ok: 'badge-ok' };
 
 export default function Inventory() {
-  const { t, name, money, qty, num } = useI18n();
+  const { t, name, money, money2, qty, num } = useI18n();
   const { get, set } = useFilters();
   const { push } = useToast();
   const { run, busy, error: actionError, clearError } = useAction();
@@ -108,7 +108,8 @@ export default function Inventory() {
                       {qty(i.currentQty, i.unit)}
                     </td>
                     <td className="tabular-nums text-muted">{qty(i.minQty, i.unit)}</td>
-                    <td className="tabular-nums">{money(i.costPerUnit)}</td>
+                    {/* بالقروش — التقريب لجنيه كان بيخلّي أغلب الخامات تبان صفر */}
+                    <td className="tabular-nums">{money2(i.costPerUnit)}</td>
                     <td className="tabular-nums">{money(i.stockValue)}</td>
                     <td>
                       <div className="flex gap-1">
@@ -189,12 +190,16 @@ export default function Inventory() {
                     </tr>
                   ))}
                 </tbody>
+                {/* الإجمالي جوّه الجدول عشان ياخد نفس الخط الفاصل بتاع أي إجمالي */}
+                <tfoot>
+                  <tr>
+                    <td className="sticky-col">{t('inventory.totalPurchaseCost')}</td>
+                    <td colSpan={5} />
+                    <td className="tabular-nums">{money(low.data.totalCost)}</td>
+                  </tr>
+                </tfoot>
               </table>
             </div>
-            <p className="mt-3 flex justify-between text-sm font-bold">
-              <span>{t('inventory.totalPurchaseCost')}</span>
-              <span className="tabular-nums">{money(low.data.totalCost)}</span>
-            </p>
           </>
         )}
       </div>

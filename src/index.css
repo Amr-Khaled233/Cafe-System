@@ -152,6 +152,17 @@
   .table tbody tr:last-child td {
     @apply border-b-0;
   }
+  /*
+   * صف الإجمالي منفصل بخط أعرض وخلفية خفيفة — عشان العين تفرّقه فوراً
+   * عن صفوف البيانات اللي فوقه، وما يتقريش كأنه سطر عادي.
+   */
+  .table tfoot td {
+    @apply border-b-0 bg-surface2 font-bold;
+    border-top: 2px solid rgb(var(--line));
+  }
+  .table tfoot .sticky-col {
+    @apply bg-surface2;
+  }
   .table tbody tr:hover {
     @apply bg-surface2;
   }
