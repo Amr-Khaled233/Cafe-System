@@ -5,6 +5,10 @@ const RecipeLineSchema = new mongoose.Schema(
   {
     ingredientId: { type: mongoose.Schema.Types.ObjectId, ref: 'Ingredient', required: true },
     qty: { type: Number, required: true, min: 0 },
+    // اسم المكيال اللي اتكتبت بيه الكمية (معلقة / كوب...) — للعرض بس.
+    // qty فوق بتفضل دايماً بوحدة أساس الخامة، فالحسابات مابتتأثرش؛
+    // بس اللي كتب «معلقة» يلاقيها معلقة لما يرجع، مش 5 جم.
+    measure: { type: String, default: null, trim: true },
   },
   { _id: false }
 );

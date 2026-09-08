@@ -28,8 +28,8 @@ export function AuthProvider({ children }) {
       loading,
       isManager: user?.role === 'manager',
       refresh,
-      async login(username, password) {
-        const u = await api.post('/auth/login', { username, password });
+      async login(email, password) {
+        const u = await api.post('/auth/login', { email, password });
         // بنعيد القراءة من /me عشان نجيب الشيفت المفتوح كمان
         await refresh();
         return u;

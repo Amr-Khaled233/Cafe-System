@@ -99,7 +99,7 @@ export default function StocktakeDetail() {
         <button type="button" className="btn-ghost btn-sm" onClick={() => navigate('/stocktakes')}>
           {t('common.back')}
         </button>
-        <ExportButton path={`/stocktakes/${id}/export.csv`} filename={`stocktake-${String(id).slice(-6)}.csv`} />
+        <ExportButton path={`/stocktakes/${id}/export.xlsx`} filename={`الجرد-${String(id).slice(-6)}.xlsx`} />
         {!readOnly && (
           <>
             <button type="button" className="btn-ghost btn-sm" onClick={save} disabled={busy}>

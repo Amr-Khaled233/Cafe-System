@@ -105,6 +105,7 @@ function describeRecipe(recipe, byId) {
     return {
       ingredientId: String(l.ingredientId),
       qty: l.qty,
+      measure: l.measure || null,
       nameAr: ing?.nameAr || '',
       nameEn: ing?.nameEn || '',
       unit: ing?.unit || 'g',
@@ -174,7 +175,8 @@ function cleanRecipe(recipe) {
     const id = oid(l?.ingredientId);
     const q = Number(l?.qty);
     if (!id || !Number.isFinite(q) || q < 0) return null;
-    clean.push({ ingredientId: id, qty: q });
+    const measure = String(l?.measure || '').trim().slice(0, 40) || null;
+    clean.push({ ingredientId: id, qty: q, measure });
   }
   return clean;
 }

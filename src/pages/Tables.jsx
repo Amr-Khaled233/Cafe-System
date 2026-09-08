@@ -15,21 +15,10 @@ import {
 } from '../components/ui.jsx';
 import { api } from '../api/client.js';
 
-/** بيحدّث نفسه كل نص دقيقة عشان مدة الجلسة تفضل صح */
-function useTicker(ms = 30000) {
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), ms);
-    return () => clearInterval(id);
-  }, [ms]);
-  return now;
-}
-
 export default function Tables() {
-  const { t, money, duration, num } = useI18n();
+  const { t, money, num } = useI18n();
   const { isManager } = useAuth();
   const navigate = useNavigate();
-  const now = useTicker();
   const { push } = useToast();
   const { run, busy, error: actionError, clearError } = useAction();
 
@@ -42,7 +31,6 @@ export default function Tables() {
   const active = useMemo(() => (data || []).filter((x) => x.active !== false), [data]);
   const disabled = useMemo(() => (data || []).filter((x) => x.active === false), [data]);
 
-  const minutesOf = (iso) => (iso ? Math.max(0, Math.round((now - new Date(iso).getTime()) / 60000)) : null);
   const toggle = (id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
 
   /** يفتح فاتورة جديدة أو يروح على المفتوحة (حتى لو الطاولة مدموجة) */
@@ -134,7 +122,6 @@ export default function Tables() {
                   <th>{t('tables.seats')}</th>
                   <th>{t('tables.currentTotal')}</th>
                   <th>{t('tables.itemsCount')}</th>
-                  <th>{t('tables.sessionTime')}</th>
                   <th>{t('common.actions')}</th>
                 </tr>
               </thead>
@@ -171,10 +158,6 @@ export default function Tables() {
                       <td className="tabular-nums text-muted">{num(tb.seats)}</td>
                       <td className="tabular-nums font-bold">{open ? money(open.total) : '—'}</td>
                       <td className="tabular-nums text-muted">{open ? num(open.itemsCount) : '—'}</td>
-                      <td className="tabular-nums text-muted">
-                        {open ? duration(minutesOf(open.openedAt)) : '—'}
-                      </td>
-
                       <td>
                         <div className="flex flex-wrap gap-1">
                           <button

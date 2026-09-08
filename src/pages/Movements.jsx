@@ -24,7 +24,7 @@ export default function Movements() {
   return (
     <div className="space-y-4">
       <PageHeader title={t('inventory.movements')}>
-        <ExportButton path={`/ingredients/movements/export.csv${q}`} filename="stock-movements.csv" />
+        <ExportButton path={`/ingredients/movements/export.xlsx${q}`} filename="حركة-المخزون.xlsx" />
       </PageHeader>
 
       <FilterBar show={['range', 'ingredient', 'movementType', 'staff']} />

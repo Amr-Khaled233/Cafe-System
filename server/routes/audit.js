@@ -4,7 +4,7 @@ import { managerOnly } from '../middleware/auth.js';
 import { wrap } from '../utils/errors.js';
 import { oid, rx } from '../filters.js';
 import { resolveRange } from '../utils/dates.js';
-import { sendCSV } from '../utils/csv.js';
+import { sendXlsx, pickLang, label as L } from '../utils/xlsx.js';
 
 const router = Router();
 router.use(managerOnly); // 🔒 سجل العمليات للمدير بس
@@ -51,25 +51,31 @@ router.get(
   wrap(async (req, res) => res.json(await AuditLog.distinct('action')))
 );
 
-/** GET /api/audit/export.csv */
+/** GET /api/audit/export.xlsx */
 router.get(
-  '/export.csv',
+  '/export.xlsx',
   wrap(async (req, res) => {
+    const lang = pickLang(req);
     const rows = await AuditLog.find(buildFilter(req.query))
       .sort({ at: -1 })
       .limit(5000)
       .populate('userId', 'name')
       .lean();
 
-    sendCSV(res, 'audit-log.csv', rows, [
-      { key: 'at', label: 'Date', get: (r) => new Date(r.at).toISOString() },
-      { key: 'user', label: 'User', get: (r) => r.userId?.name || '' },
-      { key: 'action', label: 'Action' },
-      { key: 'entity', label: 'Entity' },
-      { key: 'entityId', label: 'Entity id' },
-      { key: 'before', label: 'Before', get: (r) => JSON.stringify(r.before ?? '') },
-      { key: 'after', label: 'After', get: (r) => JSON.stringify(r.after ?? '') },
-    ]);
+    await sendXlsx(res, {
+      filename: L(lang, 'سجل-العمليات.xlsx', 'audit-log.xlsx'),
+      sheetName: L(lang, 'سجل العمليات', 'Audit log'),
+      rtl: lang === 'ar',
+      columns: [
+        { key: 'at', header: L(lang, 'التاريخ', 'Date'), type: 'datetime', width: 18 },
+        { key: 'user', header: L(lang, 'الموظف', 'User'), width: 20, get: (x) => x.userId?.name || '' },
+        { key: 'action', header: L(lang, 'العملية', 'Action'), width: 22 },
+        { key: 'entity', header: L(lang, 'الجهة', 'Entity'), width: 14 },
+        { key: 'before', header: L(lang, 'قبل', 'Before'), width: 40, get: (x) => JSON.stringify(x.before ?? '') },
+        { key: 'after', header: L(lang, 'بعد', 'After'), width: 40, get: (x) => JSON.stringify(x.after ?? '') },
+      ],
+      rows,
+    });
   })
 );
 

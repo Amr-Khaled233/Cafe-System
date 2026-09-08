@@ -1,18 +1,13 @@
 import mongoose from 'mongoose';
 
 /**
- * عامل في الكافيه: باريستا، مطبخ، ويتر...
- * دول مش مستخدمين النظام — مالهمش يوزر ولا باسورد ومابيدخلوش.
- * المدير بيضيفهم، والريسبشن بيحدد مين منهم موجود في الشيفت.
+ * باريستا — اللي بيعمل المشاريب.
+ * دول مش مستخدمين النظام: مالهمش إيميل ولا باسورد ومابيدخلوش عليه.
+ * المدير بيضيفهم، والكاشير بيحدد مين منهم موجود في الشيفت وجه إمتى ومشي إمتى.
  */
 const WorkerSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true },
-    jobTitle: {
-      type: String,
-      enum: ['barista', 'kitchen', 'waiter', 'cashier', 'other'],
-      default: 'barista',
-    },
     phone: { type: String, default: '', trim: true },
     note: { type: String, default: '' },
     active: { type: Boolean, default: true },

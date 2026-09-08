@@ -9,7 +9,7 @@ export default function Login() {
   const { login } = useAuth();
   const navigate = useNavigate();
 
-  const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -19,7 +19,7 @@ export default function Login() {
     setBusy(true);
     setError(null);
     try {
-      await login(username.trim(), password);
+      await login(email.trim(), password);
       navigate('/tables', { replace: true }); // بعد الدخول: الطاولات على طول
     } catch (err) {
       setError(err);
@@ -49,16 +49,18 @@ export default function Login() {
           </div>
 
           <div>
-            <label className="label" htmlFor="username">
-              {t('auth.username')}
+            <label className="label" htmlFor="email">
+              {t('auth.email')}
             </label>
             <input
-              id="username"
+              id="email"
+              type="email"
               className="field"
-              autoComplete="username"
+              autoComplete="email"
               autoCapitalize="none"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
+              dir="ltr"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
               required
             />
           </div>

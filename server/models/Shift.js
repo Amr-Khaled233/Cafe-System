@@ -1,15 +1,18 @@
 import mongoose from 'mongoose';
 
 /**
- * مين كان شغّال في الشيفت.
- * الاسم والوظيفة متنسوخين وقت الفتح — عشان لو العامل اتشال أو اتغيّر اسمه
- * بعدين، الشيفتات القديمة تفضل مفهومة زي ما كانت.
+ * باريستا في الشيفت: جه إمتى ومشي إمتى.
+ * الاسم متنسوخ وقت التسجيل — لو الباريستا اتشال أو اتغيّر اسمه بعدين،
+ * الشيفتات القديمة تفضل مفهومة زي ما كانت.
+ * leftAt = null يعني لسه موجود. الباريستا الواحد ممكن يبقى ليه أكتر من فترة
+ * في نفس الشيفت (مشي ورجع)، فبنسيب التكرار مقصود.
  */
 const ShiftWorkerSchema = new mongoose.Schema(
   {
     workerId: { type: mongoose.Schema.Types.ObjectId, ref: 'Worker', required: true },
     name: { type: String, required: true },
-    jobTitle: { type: String, default: 'barista' },
+    joinedAt: { type: Date, default: Date.now },
+    leftAt: { type: Date, default: null },
   },
   { _id: false }
 );
@@ -24,7 +27,7 @@ const ShiftSchema = new mongoose.Schema(
     closingCash: { type: Number, default: null },
     expectedCash: { type: Number, default: null },
     difference: { type: Number, default: null },
-    // العمّال اللي كانوا بيعملوا المشاريب في الشيفت ده
+    // الباريستات اللي اشتغلوا في الشيفت ده بمواعيدهم
     workers: { type: [ShiftWorkerSchema], default: [] },
   },
   { timestamps: true }

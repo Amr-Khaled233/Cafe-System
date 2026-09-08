@@ -5,7 +5,7 @@ import { wrap, fail } from '../utils/errors.js';
 import { audit } from '../utils/audit.js';
 import { oid, rx } from '../filters.js';
 import { resolveRange, startOfDay, TZ } from '../utils/dates.js';
-import { sendCSV } from '../utils/csv.js';
+import { sendXlsx, pickLang, label as L } from '../utils/xlsx.js';
 
 const router = Router();
 router.use(managerOnly); // 🔒 المصروفات للمدير بس
@@ -201,23 +201,29 @@ router.delete(
   })
 );
 
-/** GET /api/expenses/export.csv */
+/** GET /api/expenses/export.xlsx */
 router.get(
-  '/export.csv',
+  '/export.xlsx',
   wrap(async (req, res) => {
-    const rows = await Expense.find(buildFilter(req.query))
-      .sort({ at: -1 })
-      .limit(5000)
-      .populate('userId', 'name')
-      .lean();
+    const lang = pickLang(req);
+    const CAT_AR = { rent: 'إيجار', salaries: 'مرتبات', utilities: 'كهرباء ومياه وغاز', supplies: 'مستلزمات', maintenance: 'صيانة', marketing: 'تسويق', transport: 'مواصلات وتوصيل', other: 'أخرى' };
+    const rows = await Expense.find(buildFilter(req.query)).sort({ at: -1 }).limit(5000).populate('userId', 'name').lean();
+    const total = rows.reduce((s, r) => s + r.amount, 0);
 
-    sendCSV(res, 'expenses.csv', rows, [
-      { key: 'at', label: 'Date', get: (r) => new Date(r.at).toISOString().slice(0, 10) },
-      { key: 'category', label: 'Category' },
-      { key: 'amount', label: 'Amount' },
-      { key: 'note', label: 'Note' },
-      { key: 'user', label: 'Added by', get: (r) => r.userId?.name || '' },
-    ]);
+    await sendXlsx(res, {
+      filename: L(lang, 'المصروفات.xlsx', 'expenses.xlsx'),
+      sheetName: L(lang, 'المصروفات', 'Expenses'),
+      rtl: lang === 'ar',
+      columns: [
+        { key: 'at', header: L(lang, 'التاريخ', 'Date'), type: 'date', width: 14 },
+        { key: 'category', header: L(lang, 'البند', 'Category'), width: 20, get: (x) => (lang === 'en' ? x.category : CAT_AR[x.category] || x.category) },
+        { key: 'amount', header: L(lang, 'المبلغ', 'Amount'), type: 'money' },
+        { key: 'note', header: L(lang, 'البيان', 'Note'), width: 32 },
+        { key: 'user', header: L(lang, 'سجّله', 'Added by'), width: 18, get: (x) => x.userId?.name || '' },
+      ],
+      rows,
+      totals: { at: L(lang, 'الإجمالي', 'Total'), amount: round(total) },
+    });
   })
 );
 

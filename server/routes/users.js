@@ -31,7 +31,7 @@ router.get(
     if (req.query.active === 'false') f.active = false;
     if (req.query.q) {
       const r = rx(req.query.q);
-      f.$or = [{ name: r }, { username: r }];
+      f.$or = [{ name: r }, { username: r }, { email: r }];
     }
 
     const users = await User.find(f).sort({ name: 1 }).lean();
@@ -52,26 +52,38 @@ router.get(
   })
 );
 
-/** POST /api/users { name, username, password, role } */
+/**
+ * اليوزرنيم بيتولّد من الإيميل — مابقاش حاجة المدير يكتبها.
+ * لسه موجود جوّه لأنه مفتاح فريد قديم ومربوط بحسابات اتعملت قبل الإيميل.
+ */
+async function usernameFromEmail(email) {
+  const base = (email.split('@')[0] || 'user').replace(/[^a-z0-9._-]/g, '').slice(0, 24) || 'user';
+  const stem = base.length >= 3 ? base : `${base}usr`;
+  for (let i = 0; i < 50; i += 1) {
+    const candidate = i === 0 ? stem : `${stem}${i + 1}`;
+    if (!(await User.findOne({ username: candidate }).lean())) return candidate;
+  }
+  return `user${Date.now().toString(36)}`;
+}
+
+/** POST /api/users { name, email, password, role } */
 router.post(
   '/',
   wrap(async (req, res) => {
     const name = String(req.body?.name || '').trim();
-    const username = String(req.body?.username || '').trim().toLowerCase();
     const password = String(req.body?.password || '');
     const role = req.body?.role;
+    const email = String(req.body?.email || '').trim().toLowerCase();
 
     if (!name) return fail(res, 'MISSING_NAME', 400);
-    if (username.length < 3) return fail(res, 'USERNAME_TOO_SHORT', 400);
+    // الإيميل بقى إجباري: هو اللي بيتسجَّل بيه الدخول وبيوصل عليه استرجاع الباسورد
+    if (!email) return fail(res, 'MISSING_EMAIL', 400);
+    if (!EMAIL_RX.test(email)) return fail(res, 'INVALID_EMAIL', 400);
     if (password.length < 6) return fail(res, 'PASSWORD_TOO_SHORT', 400);
     if (!['reception', 'manager'].includes(role)) return fail(res, 'INVALID_ROLE', 400);
 
-    const email = String(req.body?.email || '').trim().toLowerCase();
-    if (email && !EMAIL_RX.test(email)) return fail(res, 'INVALID_EMAIL', 400);
-
-    const exists = await User.findOne({ username });
-    if (exists) return fail(res, 'USERNAME_TAKEN', 409);
-    if (email && (await User.findOne({ email }))) return fail(res, 'EMAIL_TAKEN', 409);
+    if (await User.findOne({ email })) return fail(res, 'EMAIL_TAKEN', 409);
+    const username = await usernameFromEmail(email);
 
     const user = await User.create({
       name,
@@ -86,7 +98,7 @@ router.post(
       action: 'user.create',
       entity: 'User',
       entityId: user._id,
-      after: { name, username, role },
+      after: { name, email, username, role },
     });
 
     res.status(201).json({ _id: user._id, name, username, email: user.email, role, active: true });
@@ -119,11 +131,11 @@ router.patch(
     if (req.body?.email !== undefined) {
       const email = String(req.body.email || '').trim().toLowerCase();
       if (email && !EMAIL_RX.test(email)) return fail(res, 'INVALID_EMAIL', 400);
-      if (email) {
-        const clash = await User.findOne({ email, _id: { $ne: before._id } });
-        if (clash) return fail(res, 'EMAIL_TAKEN', 409);
-      }
-      patch.email = email || null;
+      // مانسمحش بشيل الإيميل — من غيره الحساب مايقدرش يدخل
+      if (!email) return fail(res, 'MISSING_EMAIL', 400);
+      const clash = await User.findOne({ email, _id: { $ne: before._id } });
+      if (clash) return fail(res, 'EMAIL_TAKEN', 409);
+      patch.email = email;
     }
 
     if (req.body?.password) {

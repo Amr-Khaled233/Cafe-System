@@ -6,7 +6,7 @@ import { wrap, fail } from '../utils/errors.js';
 import { audit } from '../utils/audit.js';
 import { buildMovementFilter, rx, oid } from '../filters.js';
 import { applyMovement, withTx } from '../inventory.js';
-import { sendCSV } from '../utils/csv.js';
+import { sendXlsx, pickLang, label as L } from '../utils/xlsx.js';
 
 const router = Router();
 router.use(managerOnly); // 🔒 المخزون كله للمدير بس
@@ -242,31 +242,43 @@ router.get(
   })
 );
 
-/** GET /api/ingredients/movements/export.csv */
+/** GET /api/ingredients/movements/export.xlsx */
 router.get(
-  '/movements/export.csv',
+  '/movements/export.xlsx',
   wrap(async (req, res) => {
-    const f = buildMovementFilter(req.query);
-    const rows = await StockMovement.find(f)
+    const lang = pickLang(req);
+    const TYPES = {
+      purchase: L(lang, 'وارد', 'Purchase'),
+      sale: L(lang, 'بيع', 'Sale'),
+      waste: L(lang, 'هالك', 'Waste'),
+      adjustment: L(lang, 'تسوية', 'Adjustment'),
+      stocktake: L(lang, 'جرد', 'Stocktake'),
+      return: L(lang, 'مرتجع', 'Return'),
+    };
+    const rows = await StockMovement.find(buildMovementFilter(req.query))
       .sort({ at: -1 })
       .limit(5000)
       .populate('ingredientId', 'nameAr nameEn unit')
       .populate('userId', 'name')
       .lean();
 
-    sendCSV(res, 'stock-movements.csv', rows, [
-      { key: 'at', label: 'Date', get: (r) => new Date(r.at).toISOString() },
-      { key: 'ingredient', label: 'Ingredient', get: (r) => r.ingredientId?.nameAr || '' },
-      { key: 'ingredientEn', label: 'Ingredient (EN)', get: (r) => r.ingredientId?.nameEn || '' },
-      { key: 'unit', label: 'Unit', get: (r) => r.ingredientId?.unit || '' },
-      { key: 'type', label: 'Type' },
-      { key: 'qty', label: 'Qty' },
-      { key: 'balanceAfter', label: 'Balance after' },
-      { key: 'unitCost', label: 'Unit cost' },
-      { key: 'value', label: 'Value', get: (r) => Math.round(r.qty * r.unitCost * 100) / 100 },
-      { key: 'user', label: 'User', get: (r) => r.userId?.name || '' },
-      { key: 'note', label: 'Note' },
-    ]);
+    await sendXlsx(res, {
+      filename: L(lang, 'حركة-المخزون.xlsx', 'stock-movements.xlsx'),
+      sheetName: L(lang, 'حركة المخزون', 'Stock movements'),
+      rtl: lang === 'ar',
+      columns: [
+        { key: 'at', header: L(lang, 'التاريخ', 'Date'), type: 'datetime', width: 18 },
+        { key: 'ingredient', header: L(lang, 'الخامة', 'Ingredient'), width: 22, get: (x) => (lang === 'en' ? x.ingredientId?.nameEn : x.ingredientId?.nameAr) || '' },
+        { key: 'unit', header: L(lang, 'الوحدة', 'Unit'), width: 10, get: (x) => x.ingredientId?.unit || '' },
+        { key: 'type', header: L(lang, 'نوع الحركة', 'Type'), width: 14, get: (x) => TYPES[x.type] || x.type },
+        { key: 'qty', header: L(lang, 'الكمية', 'Qty'), type: 'number' },
+        { key: 'balanceAfter', header: L(lang, 'الرصيد بعد', 'Balance after'), type: 'number' },
+        { key: 'value', header: L(lang, 'القيمة', 'Value'), type: 'money', get: (x) => Math.round(Math.abs(x.qty * x.unitCost) * 100) / 100 },
+        { key: 'user', header: L(lang, 'الموظف', 'User'), width: 18, get: (x) => x.userId?.name || '' },
+        { key: 'note', header: L(lang, 'ملاحظة', 'Note'), width: 26 },
+      ],
+      rows,
+    });
   })
 );
 

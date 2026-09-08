@@ -114,7 +114,7 @@ export default function Dashboard() {
         title={t('dashboard.charts.itemMargins')}
         loading={margins.loading}
         empty={!margins.data?.rows?.length}
-        action={<ExportButton path={`/reports/item-sales/export.csv${q}`} filename="item-sales.csv" />}
+        action={<ExportButton path={`/reports/item-sales/export.xlsx${q}`} filename="المبيعات-بالصنف.xlsx" />}
       >
         {/* من غير الشرح ده مش هتعرف الرقم جه منين ولا تغيّره فين */}
         <div className="mb-3 space-y-1 rounded-xl bg-surface2 p-3 text-xs text-muted">

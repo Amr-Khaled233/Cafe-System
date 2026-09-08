@@ -41,7 +41,7 @@ export default function Expenses() {
   return (
     <div className="space-y-4">
       <PageHeader title={t('expenses.title')} subtitle={t('expenses.subtitle')}>
-        <ExportButton path={`/expenses/export.csv${q}`} filename="expenses.csv" />
+        <ExportButton path={`/expenses/export.xlsx${q}`} filename="المصروفات.xlsx" />
         <button type="button" className="btn-primary btn-sm" onClick={() => setDialog({})}>
           {t('expenses.add')}
         </button>

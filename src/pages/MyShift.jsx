@@ -5,6 +5,14 @@ import { api } from '../api/client.js';
 import { PageHeader } from '../components/Layout.jsx';
 import { EmptyState, ErrorState, InlineError, Modal, Skeleton, StatCard, useToast } from '../components/ui.jsx';
 
+/** «٣ س ١٥ د» — قعد قد إيه، ولسه موجود يبقى لحد دلوقتي */
+function workedFor(from, to) {
+  const start = new Date(from).getTime();
+  const end = to ? new Date(to).getTime() : Date.now();
+  const mins = Math.max(0, Math.round((end - start) / 60000));
+  return { h: Math.floor(mins / 60), m: mins % 60 };
+}
+
 export default function MyShift() {
   const { t, money, date, num } = useI18n();
   const { run, busy, error: actionError, clearError } = useAction();
@@ -113,7 +121,8 @@ export default function MyShift() {
             type="button"
             className="btn-ghost btn-sm"
             onClick={() => {
-              setPickedWorkers((shift.workers || []).map((w) => String(w.workerId)));
+              // اللي لسه موجود بس هو اللي بيبقى متعلّم عليه
+              setPickedWorkers((shift.workers || []).filter((w) => !w.leftAt).map((w) => String(w.workerId)));
               setWorkersOpen(true);
             }}
           >
@@ -129,14 +138,24 @@ export default function MyShift() {
               <thead>
                 <tr>
                   <th className="sticky-col">{t('workers.name')}</th>
-                  <th>{t('workers.jobTitle')}</th>
+                  <th>{t('workers.joinedAt')}</th>
+                  <th>{t('workers.leftAt')}</th>
+                  <th>{t('workers.duration')}</th>
                 </tr>
               </thead>
               <tbody>
-                {shift.workers.map((w) => (
-                  <tr key={String(w.workerId)}>
+                {shift.workers.map((w, i) => (
+                  <tr key={`${w.workerId}-${i}`}>
                     <td className="sticky-col font-semibold">{w.name}</td>
-                    <td className="text-muted">{t(`jobTitles.${w.jobTitle || 'other'}`)}</td>
+                    <td className="tabular-nums">{date(w.joinedAt, { timeStyle: 'short' })}</td>
+                    <td className="tabular-nums">
+                      {w.leftAt ? (
+                        date(w.leftAt, { timeStyle: 'short' })
+                      ) : (
+                        <span className="badge-low">{t('workers.stillOn')}</span>
+                      )}
+                    </td>
+                    <td className="tabular-nums text-muted">{t('shift.hm', workedFor(w.joinedAt, w.leftAt))}</td>
                   </tr>
                 ))}
               </tbody>
@@ -319,7 +338,6 @@ function WorkerPicker({ workers, picked, onChange }) {
         >
           <input type="checkbox" checked={picked.includes(String(w._id))} onChange={() => toggle(String(w._id))} />
           <span className="flex-1 text-sm font-semibold">{w.name}</span>
-          <span className="text-xs text-muted">{t(`jobTitles.${w.jobTitle || 'other'}`)}</span>
         </label>
       ))}
     </div>

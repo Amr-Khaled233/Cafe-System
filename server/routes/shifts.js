@@ -11,14 +11,36 @@ import { resolveRange } from '../utils/dates.js';
 const router = Router();
 
 /**
- * بيحوّل قائمة معرّفات لعمّال بأسمائهم ووظايفهم منسوخة.
- * النسخ مقصود: لو العامل اتشال أو اتغيّر اسمه بعدين، الشيفت القديم يفضل مفهوم.
+ * بيحوّل قائمة معرّفات لباريستات بأسمائهم المنسوخة، وكلهم داخلين دلوقتي.
+ * النسخ مقصود: لو الباريستا اتشال أو اتغيّر اسمه بعدين، الشيفت القديم يفضل مفهوم.
  */
-async function resolveWorkers(ids) {
-  const list = Array.isArray(ids) ? ids.map((x) => oid(x)).filter(Boolean) : [];
+async function resolveWorkers(ids, joinedAt = new Date()) {
+  const list = Array.isArray(ids) ? ids.map((x) => oid(x?.workerId ?? x)).filter(Boolean) : [];
   if (!list.length) return [];
   const workers = await Worker.find({ _id: { $in: list }, active: true }).lean();
-  return workers.map((w) => ({ workerId: w._id, name: w.name, jobTitle: w.jobTitle }));
+  return workers.map((w) => ({ workerId: w._id, name: w.name, joinedAt, leftAt: null }));
+}
+
+/** الباريستات الموجودين دلوقتي (اللي لسه مامشيوش) */
+const stillOn = (shift) => shift.workers.filter((w) => !w.leftAt);
+
+/**
+ * بيظبط مواعيد الباريستات على القايمة الجديدة:
+ *   اللي اتشال من القايمة → بنسجّل إنه مشي دلوقتي (مابنمسحوش، ده تاريخ شغل)
+ *   اللي اتضاف → بيتسجّل إنه جه دلوقتي
+ * كده الشيفت بيفضل فيه «فلان من 9 لـ 2» حتى لو مشي في نص الشيفت.
+ */
+async function applyRoster(shift, ids) {
+  const wanted = new Set((Array.isArray(ids) ? ids : []).map((x) => String(x?.workerId ?? x)));
+  const now = new Date();
+
+  for (const w of shift.workers) {
+    if (!w.leftAt && !wanted.has(String(w.workerId))) w.leftAt = now;
+  }
+
+  const present = new Set(stillOn(shift).map((w) => String(w.workerId)));
+  const added = [...wanted].filter((id) => !present.has(id));
+  if (added.length) shift.workers.push(...(await resolveWorkers(added, now)));
 }
 
 /**
@@ -79,11 +101,12 @@ router.post(
     const openingCash = Number(req.body?.openingCash ?? 0);
     if (!Number.isFinite(openingCash) || openingCash < 0) return fail(res, 'INVALID_CASH', 400);
 
-    const workers = await resolveWorkers(req.body?.workers);
+    const startedAt = new Date();
+    const workers = await resolveWorkers(req.body?.workers, startedAt);
     const shift = await Shift.create({
       userId: req.user.id,
       openingCash,
-      startedAt: new Date(),
+      startedAt,
       workers,
     });
     await audit({
@@ -117,6 +140,8 @@ router.post(
     shift.expectedCash = summary.expectedCash;
     shift.difference = Math.round((closingCash - summary.expectedCash) * 100) / 100;
     shift.endedAt = new Date();
+    // اللي كان لسه موجود، وقت مشيه = وقت قفل الشيفت
+    for (const w of shift.workers) if (!w.leftAt) w.leftAt = shift.endedAt;
     await shift.save();
 
     await audit({
@@ -133,7 +158,8 @@ router.post(
 
 /**
  * PATCH /api/shifts/current/workers { workers: [ids] }
- * الريسبشن يقدر يعدّل مين موجود في شيفته وهو شغّال — حد جه متأخر أو مشي بدري.
+ * الكاشير بيعدّل مين موجود في شيفته وهو شغّال — حد جه متأخر أو مشي بدري،
+ * والنظام بيسجّل ساعة الدخول وساعة الخروج لكل باريستا لوحده.
  */
 router.patch(
   '/current/workers',
@@ -141,8 +167,8 @@ router.patch(
     const shift = await Shift.findOne({ userId: req.user.id, endedAt: null });
     if (!shift) return fail(res, 'NO_OPEN_SHIFT', 409);
 
-    const before = shift.workers.map((w) => w.name);
-    shift.workers = await resolveWorkers(req.body?.workers);
+    const before = stillOn(shift).map((w) => w.name);
+    await applyRoster(shift, req.body?.workers);
     await shift.save();
 
     await audit({
@@ -151,7 +177,56 @@ router.patch(
       entity: 'Shift',
       entityId: shift._id,
       before: { workers: before },
-      after: { workers: shift.workers.map((w) => w.name) },
+      after: { workers: stillOn(shift).map((w) => w.name) },
+    });
+
+    res.json({ shift, summary: await summarizeShift(shift) });
+  })
+);
+
+/**
+ * PATCH /api/shifts/current/worker-times { workerId, joinedAt, leftAt }
+ * تصحيح مواعيد باريستا واحد — الكاشير نسي يسجّله وهو داخل، أو كتب الساعة غلط.
+ */
+router.patch(
+  '/current/worker-times',
+  wrap(async (req, res) => {
+    const shift = await Shift.findOne({ userId: req.user.id, endedAt: null });
+    if (!shift) return fail(res, 'NO_OPEN_SHIFT', 409);
+
+    const id = oid(req.body?.workerId);
+    if (!id) return fail(res, 'BAD_ID', 400);
+
+    // آخر فترة للباريستا ده في الشيفت — هي اللي بتتصحّح
+    const entry = [...shift.workers].reverse().find((w) => String(w.workerId) === String(id));
+    if (!entry) return fail(res, 'NOT_FOUND', 404);
+
+    const parse = (v) => {
+      if (v === null || v === '') return null;
+      const d = new Date(v);
+      return Number.isNaN(d.getTime()) ? undefined : d;
+    };
+
+    if (req.body?.joinedAt !== undefined) {
+      const d = parse(req.body.joinedAt);
+      if (d === undefined || d === null) return fail(res, 'BAD_RANGE', 400);
+      entry.joinedAt = d;
+    }
+    if (req.body?.leftAt !== undefined) {
+      const d = parse(req.body.leftAt);
+      if (d === undefined) return fail(res, 'BAD_RANGE', 400);
+      entry.leftAt = d;
+    }
+    // مايمشيش قبل ما يجي
+    if (entry.leftAt && entry.leftAt < entry.joinedAt) return fail(res, 'BAD_RANGE', 400);
+
+    await shift.save();
+    await audit({
+      userId: req.user.id,
+      action: 'shift.workers.times',
+      entity: 'Shift',
+      entityId: shift._id,
+      after: { worker: entry.name, joinedAt: entry.joinedAt, leftAt: entry.leftAt },
     });
 
     res.json({ shift, summary: await summarizeShift(shift) });

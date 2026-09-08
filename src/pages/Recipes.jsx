@@ -27,6 +27,13 @@ function evaluate(lines, ingById) {
   return { cost, servings: Number.isFinite(servings) ? Math.max(0, servings) : null };
 }
 
+/** سطر جاهز للحفظ — الكمية بوحدة الأساس والمكيال معاها زي ما اتكتب */
+const cleanLine = (l) => ({
+  ingredientId: l.ingredientId,
+  qty: Number(l.qty) || 0,
+  measure: l.measure || null,
+});
+
 export default function Recipes() {
   const { t, name, money, money2, qty, num, pct } = useI18n();
   const { push } = useToast();
@@ -57,7 +64,7 @@ export default function Recipes() {
 
   useEffect(() => {
     if (!recipe.data) return;
-    setBase(recipe.data.lines.map((l) => ({ ingredientId: l.ingredientId, qty: l.qty })));
+    setBase(recipe.data.lines.map((l) => ({ ingredientId: l.ingredientId, qty: l.qty, measure: l.measure || null })));
     setVariants(
       (recipe.data.variants || []).map((v) => ({
         _id: v._id,
@@ -65,7 +72,7 @@ export default function Recipes() {
         nameEn: v.nameEn,
         priceDelta: v.priceDelta || 0,
         available: v.available !== false,
-        recipe: v.lines.map((l) => ({ ingredientId: l.ingredientId, qty: l.qty })),
+        recipe: v.lines.map((l) => ({ ingredientId: l.ingredientId, qty: l.qty, measure: l.measure || null })),
       }))
     );
   }, [recipe.data]);
@@ -89,7 +96,6 @@ export default function Recipes() {
     const costs = lists.map((lines) => evaluate(lines.map((l) => ({ ingredientId: String(l.ingredientId), qty: l.qty })), ingById).cost);
     return costs.length ? Math.min(...costs) : 0;
   };
-  const itemMargin = (m) => (m.price > 0 ? ((m.price - itemCost(m)) / m.price) * 100 : 0);
   const selected = (menu.data || []).find((m) => m._id === selectedId);
   const price = selected?.price || 0;
 
@@ -98,14 +104,14 @@ export default function Recipes() {
     try {
       await run(() =>
         api.put(`/menu/${selectedId}/recipe`, {
-          recipe: base.filter((l) => l.ingredientId).map((l) => ({ ingredientId: l.ingredientId, qty: Number(l.qty) || 0 })),
+          recipe: base.filter((l) => l.ingredientId).map(cleanLine),
           variants: variants.map((v) => ({
             _id: v._id,
             nameAr: v.nameAr,
             nameEn: v.nameEn,
             priceDelta: Number(v.priceDelta) || 0,
             available: v.available,
-            recipe: v.recipe.filter((l) => l.ingredientId).map((l) => ({ ingredientId: l.ingredientId, qty: Number(l.qty) || 0 })),
+            recipe: v.recipe.filter((l) => l.ingredientId).map(cleanLine),
           })),
         })
       );
@@ -143,13 +149,11 @@ export default function Recipes() {
                     <th>{t('recipes.variants')}</th>
                     <th>{t('common.price')}</th>
                     <th>{t('common.cost')}</th>
-                    <th>{t('common.margin')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {(menu.data || []).map((m) => {
                     const cost = itemCost(m);
-                    const margin = itemMargin(m);
                     return (
                       <tr
                         key={m._id}
@@ -165,9 +169,6 @@ export default function Recipes() {
                         </td>
                         <td className="tabular-nums">{money(m.price)}</td>
                         <td className="tabular-nums">{money2(cost)}</td>
-                        <td className={`tabular-nums font-semibold ${margin < 40 ? 'text-warn' : 'text-good'}`}>
-                          {pct(margin)}
-                        </td>
                       </tr>
                     );
                   })}
@@ -308,19 +309,9 @@ export default function Recipes() {
                           </button>
                         </div>
 
-                        <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                        <div className="mb-3 grid grid-cols-2 gap-2">
                           <Stat label={t('recipes.finalPrice')} value={money2(finalPrice)} />
                           <Stat label={t('recipes.itemCost')} value={money2(cost)} />
-                          <Stat
-                            label={t('recipes.itemProfit')}
-                            value={`${money2(profit)} · ${pct(margin)}`}
-                            tone={margin < 40 ? 'warn' : 'good'}
-                          />
-                          <Stat
-                            label={t('recipes.maxServings')}
-                            value={servings === null ? '—' : num(servings)}
-                            tone={servings === 0 ? 'bad' : undefined}
-                          />
                         </div>
 
                         <RecipeEditor
@@ -349,7 +340,7 @@ function RecipeEditor({ lines, onChange, ingredients, ingById, price, showTotals
   const { t, name, money2, qty, num, pct } = useI18n();
 
   const setLine = (idx, patch) => onChange(lines.map((l, i) => (i === idx ? { ...l, ...patch } : l)));
-  const addLine = () => onChange([...lines, { ingredientId: ingredients[0]?._id || '', qty: 0 }]);
+  const addLine = () => onChange([...lines, { ingredientId: ingredients[0]?._id || '', qty: 0, measure: null }]);
   const removeLine = (idx) => onChange(lines.filter((_, i) => i !== idx));
 
   const { cost, servings } = evaluate(lines, ingById);
@@ -359,18 +350,8 @@ function RecipeEditor({ lines, onChange, ingredients, ingById, price, showTotals
   return (
     <div>
       {showTotals && (
-        <div className="mb-3 grid grid-cols-3 gap-2">
+        <div className="mb-3">
           <Stat label={t('recipes.itemCost')} value={money2(cost)} />
-          <Stat
-            label={t('recipes.itemProfit')}
-            value={`${money2(profit)} · ${pct(margin)}`}
-            tone={margin < 40 ? 'warn' : 'good'}
-          />
-          <Stat
-            label={t('recipes.maxServings')}
-            value={servings === null ? '—' : num(servings)}
-            tone={servings === 0 ? 'bad' : undefined}
-          />
         </div>
       )}
 
@@ -400,7 +381,8 @@ function RecipeEditor({ lines, onChange, ingredients, ingById, price, showTotals
                       <select
                         className="field min-w-[150px]"
                         value={l.ingredientId}
-                        onChange={(e) => setLine(idx, { ingredientId: e.target.value })}
+                        // المكيال بتاع خامة مايصلحش لخامة تانية، فبيرجع لوحدة الأساس
+                        onChange={(e) => setLine(idx, { ingredientId: e.target.value, measure: null })}
                       >
                         {ingredients.map((i) => (
                           <option key={i._id} value={i._id}>
@@ -450,12 +432,14 @@ function RecipeEditor({ lines, onChange, ingredients, ingById, price, showTotals
  * إدخال الكمية بالمكيال أو بوحدة الأساس.
  * اللي بيتخزّن دايماً وحدة الأساس — المكيال بيضرب في معامله وخلاص،
  * عشان كل الحسابات (التكلفة، الجرد، الخصم) تفضل على أساس واحد.
+ * بس اسم المكيال نفسه بيتحفظ مع السطر، فاللي حفظ «معلقة» يلاقيها معلقة
+ * لما يفتح الوصفة تاني — مش متحوّلة لجرامات.
  */
 function QtyInput({ line, ing, onChange }) {
   const { t, num, name } = useI18n();
   const measures = ing?.measures || [];
-  // -1 = وحدة الأساس
-  const mi = line.__measure ?? -1;
+  // المكيال متخزّن بالاسم — أثبت من الترتيب لو المكاييل اتعدّلت
+  const mi = line.measure ? measures.findIndex((m) => m.nameAr === line.measure || m.nameEn === line.measure) : -1;
   const factor = mi >= 0 && measures[mi] ? measures[mi].factor : 1;
   const shown = factor ? Number(line.qty || 0) / factor : 0;
 
@@ -475,7 +459,15 @@ function QtyInput({ line, ing, onChange }) {
         <select
           className="field w-auto min-w-[92px] text-xs"
           value={mi}
-          onChange={(e) => onChange({ __measure: Number(e.target.value) })}
+          // بنثبّت الكمية المعروضة ونحوّل الأساس — تغيير المكيال مش تغيير للوصفة
+          onChange={(e) => {
+            const ni = Number(e.target.value);
+            const nf = ni >= 0 && measures[ni] ? measures[ni].factor : 1;
+            onChange({
+              measure: ni >= 0 ? measures[ni].nameAr : null,
+              qty: Math.round(shown * nf * 1e6) / 1e6,
+            });
+          }}
         >
           <option value={-1}>{ing ? t('units.' + ing.unit) : ''}</option>
           {measures.map((m, i) => (

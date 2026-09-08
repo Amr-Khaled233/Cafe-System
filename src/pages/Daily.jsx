@@ -17,7 +17,7 @@ export default function Daily() {
   return (
     <div className="space-y-4">
       <PageHeader title={t('daily.title')} subtitle={t('daily.subtitle')}>
-        <ExportButton path={`/reports/daily/export.csv${q}`} filename="daily-report.csv" />
+        <ExportButton path={`/reports/daily/export.xlsx${q}`} filename="اليومية.xlsx" />
       </PageHeader>
 
       <FilterBar show={['range']} />
@@ -132,7 +132,7 @@ function Row({ row, open, onToggle }) {
                     <tr>
                       <th>{t('daily.shiftTime')}</th>
                       <th>{t('daily.staff')}</th>
-                      <th>{t('daily.workers')}</th>
+                      <th>{t('workers.title')}</th>
                       <th>{t('daily.ordersCount')}</th>
                       <th>{t('daily.itemsCount')}</th>
                       <th>{t('daily.revenue')}</th>
@@ -151,8 +151,18 @@ function Row({ row, open, onToggle }) {
                           {s.endedAt ? date(s.endedAt, { timeStyle: 'short' }) : t('shift.current')}
                         </td>
                         <td className="font-semibold">{s.staffName || '—'}</td>
-                        <td className="max-w-[200px] truncate text-muted">
-                          {s.workers.length ? s.workers.join(t('common.listSeparator')) : '—'}
+                        <td className="max-w-[260px] text-muted">
+                          {s.workers.length
+                            ? s.workers
+                                .map(
+                                  (w) =>
+                                    // فلان (٩:٠٠ ← ٢:٣٠)
+                                    `${w.name} (${w.joinedAt ? date(w.joinedAt, { timeStyle: 'short' }) : '—'} ← ${
+                                      w.leftAt ? date(w.leftAt, { timeStyle: 'short' }) : t('workers.stillOn')
+                                    })`
+                                )
+                                .join(t('common.listSeparator'))
+                            : '—'}
                         </td>
                         <td className="tabular-nums">{num(s.orders)}</td>
                         <td className="tabular-nums">{num(s.items)}</td>

@@ -32,17 +32,22 @@ const resetLimiter = rateLimit({
   handler: (req, res) => fail(res, 'TOO_MANY_ATTEMPTS', 429),
 });
 
-/** POST /api/auth/login */
+/**
+ * POST /api/auth/login { email, password }
+ *
+ * الدخول بالإيميل. بنقبل اليوزرنيم كمان في نفس الخانة عشان الحسابات
+ * القديمة اللي اتعملت قبل ما الإيميل يبقى إجباري ماتتقفلش بره النظام.
+ */
 router.post(
   '/login',
   loginLimiter,
   wrap(async (req, res) => {
-    const username = String(req.body?.username || '').trim().toLowerCase();
+    const login = String(req.body?.email ?? req.body?.username ?? '').trim().toLowerCase();
     const password = String(req.body?.password || '');
-    if (!username || !password) return fail(res, 'MISSING_CREDENTIALS', 400);
+    if (!login || !password) return fail(res, 'MISSING_CREDENTIALS', 400);
 
-    // نفس الرد للمستخدم الغلط والباسورد الغلط — عشان مايتعرفش الحسابات الموجودة
-    const user = await User.findOne({ username }).select('+passwordHash');
+    // نفس الرد للإيميل الغلط والباسورد الغلط — عشان مايتعرفش الحسابات الموجودة
+    const user = await User.findOne({ $or: [{ email: login }, { username: login }] }).select('+passwordHash');
 
     // بنقارن دايماً — حتى لو المستخدم مش موجود — عشان الزمن يفضل ثابت
     const ok = await bcrypt.compare(password, user?.passwordHash || DUMMY_HASH);

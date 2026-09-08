@@ -50,7 +50,7 @@ export default function MenuAdmin() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title={t('menuAdmin.title')} subtitle={t('menuAdmin.priceChangeNote')}>
+      <PageHeader title={t('menuAdmin.title')} subtitle={t('menuAdmin.subtitle')}>
         <button type="button" className="btn-ghost btn-sm" onClick={() => setCatDialog({})}>
           {t('menuAdmin.addCategory')}
         </button>
@@ -302,7 +302,6 @@ function ItemDialog({ item, categories, busy, error, onClose, onSubmit }) {
           {t('recipes.trackStock')}
         </label>
 
-        <p className="text-xs text-muted">{t('menuAdmin.priceChangeNote')}</p>
         <InlineError error={error} />
       </div>
     </Modal>
@@ -314,7 +313,7 @@ function CategoryDialog({ category, busy, error, onClose, onSubmit }) {
   const [form, setForm] = useState(null);
 
   if (category && !form) {
-    setForm({ nameAr: category.nameAr || '', nameEn: category.nameEn || '', sortOrder: category.sortOrder ?? 0 });
+    setForm({ nameAr: category.nameAr || '', nameEn: category.nameEn || '' });
   }
   if (!category && form) setForm(null);
   if (!category || !form) return null;
@@ -335,7 +334,7 @@ function CategoryDialog({ category, busy, error, onClose, onSubmit }) {
             type="button"
             className="btn-primary flex-1"
             disabled={busy || !form.nameAr || !form.nameEn}
-            onClick={() => onSubmit({ ...form, sortOrder: Number(form.sortOrder) || 0 })}
+            onClick={() => onSubmit(form)}
           >
             {busy ? t('common.saving') : t('common.save')}
           </button>
@@ -354,18 +353,6 @@ function CategoryDialog({ category, busy, error, onClose, onSubmit }) {
             {t('common.nameEn')}
           </label>
           <input id="cne" className="field" value={form.nameEn} onChange={(e) => set('nameEn', e.target.value)} />
-        </div>
-        <div>
-          <label className="label" htmlFor="cso">
-            {t('menuAdmin.sortOrder')}
-          </label>
-          <input
-            id="cso"
-            type="number"
-            className="field tabular-nums"
-            value={form.sortOrder}
-            onChange={(e) => set('sortOrder', e.target.value)}
-          />
         </div>
         <InlineError error={error} />
       </div>

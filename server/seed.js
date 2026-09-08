@@ -108,19 +108,16 @@ const MENU = [
   { cat: 'juice', nameAr: 'عصير مانجو', nameEn: 'Mango juice', price: 50, recipe: { mango: 180, milk: 40, sugar: 10, ice: 60, cup: 1, straw: 1 } },
 ];
 
+// الباريستات — دول بس اللي بيتسجّلوا في الشيفت
 const WORKERS = [
-  // باريستا — دول اللي بيعملوا المشاريب
-  { name: 'محمود حسن', jobTitle: 'barista', phone: '01001234567' },
-  { name: 'كريم سعيد', jobTitle: 'barista', phone: '01112345678' },
-  { name: 'مصطفى عادل', jobTitle: 'barista', phone: '01223456789' },
-  { name: 'إسلام رمضان', jobTitle: 'barista', phone: '01098765432' },
-  { name: 'عمر شريف', jobTitle: 'barista', phone: '01187654321' },
-  { name: 'زياد ماهر', jobTitle: 'barista', phone: '01276543210' },
-  // مطبخ وخدمة
-  { name: 'أميرة فؤاد', jobTitle: 'kitchen', phone: '01034567890' },
-  { name: 'نورا حمدي', jobTitle: 'kitchen', phone: '01123456780' },
-  { name: 'يوسف طارق', jobTitle: 'waiter', phone: '01145678901' },
-  { name: 'هبة سمير', jobTitle: 'waiter', phone: '01256789012' },
+  { name: 'محمود حسن', phone: '01001234567' },
+  { name: 'كريم سعيد', phone: '01112345678' },
+  { name: 'مصطفى عادل', phone: '01223456789' },
+  { name: 'إسلام رمضان', phone: '01098765432' },
+  { name: 'عمر شريف', phone: '01187654321' },
+  { name: 'زياد ماهر', phone: '01276543210' },
+  { name: 'أنس فتحي', phone: '01034567890' },
+  { name: 'باسم لطفي', phone: '01145678901' },
 ];
 
 async function main() {
@@ -152,19 +149,21 @@ async function main() {
   const manager = await User.create({
     name: 'أحمد المدير',
     username: (process.env.SEED_MANAGER_USERNAME || 'manager').toLowerCase(),
-    email: process.env.SEED_MANAGER_EMAIL || null,
+    email: (process.env.SEED_MANAGER_EMAIL || 'manager@cafe.local').toLowerCase(),
     passwordHash: await bcrypt.hash(process.env.SEED_MANAGER_PASSWORD || 'manager123', 10),
     role: 'manager',
   });
   const reception = await User.create({
     name: 'سارة الريسبشن',
     username: (process.env.SEED_RECEPTION_USERNAME || 'reception').toLowerCase(),
+    email: (process.env.SEED_RECEPTION_EMAIL || 'reception@cafe.local').toLowerCase(),
     passwordHash: await bcrypt.hash(process.env.SEED_RECEPTION_PASSWORD || 'reception123', 10),
     role: 'reception',
   });
   const reception2 = await User.create({
     name: 'محمد الكاشير',
     username: 'reception2',
+    email: 'cashier@cafe.local',
     passwordHash: await bcrypt.hash(process.env.SEED_RECEPTION_PASSWORD || 'reception123', 10),
     role: 'reception',
   });
@@ -219,10 +218,17 @@ async function main() {
   console.log(`[seed] ingredients: ${INGREDIENTS.length}`);
 
   /* ---------- المنيو بالوصفات والأنواع ---------- */
+  /**
+   * الخامة اللي ليها مكيال بتتكتب بمكيالها (معلقة / جرعة / كوب) لو الكمية
+   * بتقسم عليه بالظبط — الكمية نفسها بتفضل متخزّنة بوحدة الأساس زي ما هي.
+   */
   const toLines = (recipe) =>
     Object.entries(recipe || {})
       .filter(([, qty]) => qty > 0)
-      .map(([k, qty]) => ({ ingredientId: ing[k]._id, qty }));
+      .map(([k, qty]) => {
+        const m = (MEASURES[k] || []).find((x) => qty % x.factor === 0);
+        return { ingredientId: ing[k]._id, qty, measure: m ? m.nameAr : null };
+      });
 
   const menu = [];
   for (const m of MENU) {
@@ -281,15 +287,26 @@ async function main() {
       startedAt.setHours(9, 0, 0, 0);
       const endedAt = new Date(at);
       endedAt.setHours(23, 59, 0, 0);
-      // مين كان شغّال في الشيفت ده — 2 لـ 3 عمّال
+      // مين كان شغّال في الشيفت ده — 2 لـ 3 باريستا، كل واحد بمواعيده
       const onShift = [...workers].sort(() => Math.random() - 0.5).slice(0, Math.floor(rnd(2, 4)));
+      // الأول بيفتح مع الشيفت، واللي بعده بيجي متأخر شوية وممكن يمشي قبل القفل
+      const shiftWorkers = onShift.map((w, i) => {
+        const joinedAt = new Date(startedAt.getTime() + (i === 0 ? 0 : Math.floor(rnd(1, 5)) * 3600000));
+        const leaves = i > 0 && Math.random() < 0.5;
+        return {
+          workerId: w._id,
+          name: w.name,
+          joinedAt,
+          leftAt: leaves ? new Date(joinedAt.getTime() + Math.floor(rnd(4, 8)) * 3600000) : endedAt,
+        };
+      });
       // كل الشيفتات بتتقفل هنا؛ بنفتح واحد بس في الآخر
       shift = await Shift.create({
         userId: user._id,
         startedAt,
         endedAt,
         openingCash: 500,
-        workers: onShift.map((w) => ({ workerId: w._id, name: w.name, jobTitle: w.jobTitle })),
+        workers: shiftWorkers,
       });
       shiftsByDayUser.set(dayKey, shift);
     }
@@ -411,13 +428,25 @@ async function main() {
 
   const todayStart = new Date();
   todayStart.setHours(9, 0, 0, 0);
-  const onDuty = workers.filter((w) => w.jobTitle === 'barista').slice(0, 2);
+  const onDuty = workers.slice(0, 3);
   const openShift = await Shift.create({
     userId: reception._id,
     startedAt: todayStart,
     endedAt: null,
     openingCash: 500,
-    workers: onDuty.map((w) => ({ workerId: w._id, name: w.name, jobTitle: w.jobTitle })),
+    workers: [
+      // الأول من بدري ولسه موجود
+      { workerId: onDuty[0]._id, name: onDuty[0].name, joinedAt: todayStart, leftAt: null },
+      // التاني جه الساعة ١١ ولسه موجود
+      { workerId: onDuty[1]._id, name: onDuty[1].name, joinedAt: new Date(todayStart.getTime() + 2 * 3600000), leftAt: null },
+      // التالت اشتغل الصبح ومشي الساعة ١
+      {
+        workerId: onDuty[2]._id,
+        name: onDuty[2].name,
+        joinedAt: todayStart,
+        leftAt: new Date(todayStart.getTime() + 4 * 3600000),
+      },
+    ],
   });
   console.log(`[seed] open shift: ${reception.name} + ${onDuty.map((w) => w.name).join(' / ')}`);
 
@@ -456,8 +485,8 @@ async function main() {
   });
 
   console.log('\n[seed] تم. بيانات الدخول:');
-  console.log(`  مدير:    ${manager.username} / ${process.env.SEED_MANAGER_PASSWORD || 'manager123'}`);
-  console.log(`  ريسبشن:  ${reception.username} / ${process.env.SEED_RECEPTION_PASSWORD || 'reception123'}`);
+  console.log(`  مدير:    ${manager.email} / ${process.env.SEED_MANAGER_PASSWORD || 'manager123'}`);
+  console.log(`  ريسبشن:  ${reception.email} / ${process.env.SEED_RECEPTION_PASSWORD || 'reception123'}`);
 }
 
 /** بيعيد حساب balanceAfter لكل الحركات بالترتيب، ويظبط الرصيد الحالي على آخر واحدة */

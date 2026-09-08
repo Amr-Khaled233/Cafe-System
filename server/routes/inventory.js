@@ -3,7 +3,7 @@ import Ingredient from '../models/Ingredient.js';
 import StockMovement from '../models/StockMovement.js';
 import { managerOnly } from '../middleware/auth.js';
 import { wrap } from '../utils/errors.js';
-import { sendCSV } from '../utils/csv.js';
+import { sendXlsx, pickLang, label as L } from '../utils/xlsx.js';
 import { addDays, startOfDay } from '../utils/dates.js';
 
 const router = Router();
@@ -86,59 +86,29 @@ router.get(
   })
 );
 
-/** GET /api/inventory/low/export.csv */
+/** GET /api/inventory/export.xlsx — كل الأرصدة الحالية */
 router.get(
-  '/low/export.csv',
+  '/export.xlsx',
   wrap(async (req, res) => {
-    const days = Math.min(Math.max(Number(req.query.days) || 7, 1), 90);
-    const since = addDays(startOfDay(new Date()), -30);
-    const ings = await Ingredient.find({ active: true }).lean();
-    const usage = await StockMovement.aggregate([
-      { $match: { at: { $gte: since }, type: { $in: ['sale', 'waste'] } } },
-      { $group: { _id: '$ingredientId', used: { $sum: '$qty' } } },
-    ]);
-    const usedById = Object.fromEntries(usage.map((u) => [String(u._id), Math.abs(u.used)]));
-
-    const rows = ings
-      .map((i) => {
-        const dailyAvg = (usedById[String(i._id)] || 0) / 30;
-        const suggested = Math.max(0, Math.ceil(dailyAvg * days - i.currentQty));
-        return { ...i, dailyAvg: Math.round(dailyAvg * 100) / 100, suggestedQty: suggested };
-      })
-      .filter((r) => r.currentQty <= r.minQty || r.suggestedQty > 0);
-
-    sendCSV(res, 'purchase-list.csv', rows, [
-      { key: 'nameAr', label: 'Ingredient' },
-      { key: 'nameEn', label: 'Ingredient (EN)' },
-      { key: 'unit', label: 'Unit' },
-      { key: 'currentQty', label: 'Current' },
-      { key: 'minQty', label: 'Min' },
-      { key: 'dailyAvg', label: 'Daily avg (30d)' },
-      { key: 'suggestedQty', label: 'Suggested qty' },
-      { key: 'cost', label: 'Suggested cost', get: (r) => Math.round(r.suggestedQty * r.costPerUnit * 100) / 100 },
-    ]);
-  })
-);
-
-/** GET /api/inventory/export.csv — كل الأرصدة الحالية */
-router.get(
-  '/export.csv',
-  wrap(async (req, res) => {
+    const lang = pickLang(req);
+    const ST = { out: L(lang, 'خلصت', 'Out'), low: L(lang, 'قربت تخلص', 'Low'), ok: L(lang, 'متوفّرة', 'In stock') };
     const rows = await Ingredient.find({ active: true }).sort({ nameAr: 1 }).lean();
-    sendCSV(res, 'inventory.csv', rows, [
-      { key: 'nameAr', label: 'Ingredient' },
-      { key: 'nameEn', label: 'Ingredient (EN)' },
-      { key: 'unit', label: 'Unit' },
-      { key: 'currentQty', label: 'Current qty' },
-      { key: 'minQty', label: 'Min qty' },
-      { key: 'costPerUnit', label: 'Cost per unit' },
-      { key: 'value', label: 'Stock value', get: (r) => Math.round(r.currentQty * r.costPerUnit * 100) / 100 },
-      {
-        key: 'status',
-        label: 'Status',
-        get: (r) => (r.currentQty <= 0 ? 'out' : r.currentQty <= r.minQty ? 'low' : 'ok'),
-      },
-    ]);
+
+    await sendXlsx(res, {
+      filename: L(lang, 'المخزون.xlsx', 'inventory.xlsx'),
+      sheetName: L(lang, 'المخزون', 'Inventory'),
+      rtl: lang === 'ar',
+      columns: [
+        { key: 'name', header: L(lang, 'الخامة', 'Ingredient'), width: 22, get: (x) => (lang === 'en' ? x.nameEn : x.nameAr) },
+        { key: 'unit', header: L(lang, 'الوحدة', 'Unit'), width: 10 },
+        { key: 'currentQty', header: L(lang, 'الرصيد الحالي', 'Current qty'), type: 'number' },
+        { key: 'minQty', header: L(lang, 'حد التنبيه', 'Min qty'), type: 'number' },
+        { key: 'costPerUnit', header: L(lang, 'تكلفة الوحدة', 'Cost per unit'), type: 'money' },
+        { key: 'value', header: L(lang, 'قيمة المخزون', 'Stock value'), type: 'money', get: (x) => Math.round(x.currentQty * x.costPerUnit * 100) / 100 },
+        { key: 'status', header: L(lang, 'الحالة', 'Status'), width: 14, get: (x) => ST[x.currentQty <= 0 ? 'out' : x.currentQty <= x.minQty ? 'low' : 'ok'] },
+      ],
+      rows,
+    });
   })
 );
 

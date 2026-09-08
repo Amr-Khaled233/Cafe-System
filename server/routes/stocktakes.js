@@ -5,8 +5,8 @@ import Stocktake from '../models/Stocktake.js';
 import { managerOnly } from '../middleware/auth.js';
 import { wrap, fail } from '../utils/errors.js';
 import { audit } from '../utils/audit.js';
-import { withTx } from '../inventory.js';
-import { sendCSV } from '../utils/csv.js';
+import { applyMovement, withTx } from '../inventory.js';
+import { sendXlsx, pickLang, label as L } from '../utils/xlsx.js';
 import { resolveRange } from '../utils/dates.js';
 import { oid } from '../filters.js';
 
@@ -16,9 +16,12 @@ const router = Router();
 router.use(managerOnly); // 🔒 الجرد للمدير بس
 
 /**
- * POST /api/stocktakes { from, to }
+ * POST /api/stocktakes { from, to, ingredientIds? }
  * بيبني جرد draft والمتوقّع محسوب لكل خامة:
  *   الافتتاحي + الوارد − المستهلك − الهالك ± التسويات = المتوقّع
+ *
+ * ingredientIds اختيارية — لو اتبعتت بنجرد الخامات دي بس، عشان اللي عايز
+ * يعدّ البن والسكر النهارده مايضطرش يعدّ الأربعين خامة كلها.
  */
 router.post(
   '/',
@@ -26,7 +29,13 @@ router.post(
     const { from, to } = resolveRange({ from: req.body?.from, to: req.body?.to, range: 'custom' });
     if (!from || !to || !(from < to)) return fail(res, 'BAD_RANGE', 400);
 
-    const ingredients = await Ingredient.find({ active: true }).lean();
+    const picked = (Array.isArray(req.body?.ingredientIds) ? req.body.ingredientIds : [])
+      .map(oid)
+      .filter(Boolean);
+    const ingredients = await Ingredient.find(
+      picked.length ? { _id: { $in: picked } } : { active: true }
+    ).lean();
+    if (!ingredients.length) return fail(res, 'NO_INGREDIENTS_SELECTED', 400);
 
     // الرصيد الافتتاحي لكل الخامات: آخر حركة قبل بداية الفترة
     const openings = await StockMovement.aggregate([
@@ -101,7 +110,7 @@ router.post(
       action: 'stocktake.create',
       entity: 'Stocktake',
       entityId: stocktake._id,
-      after: { from, to, lines: lines.length },
+      after: { from, to, lines: lines.length, picked: picked.length || null },
     });
 
     res.status(201).json(await withIngredients(stocktake.toObject()));
@@ -226,14 +235,19 @@ router.post(
         line.diffValue = round(line.diffQty * ing.costPerUnit);
         totalDiffValue += line.diffValue;
 
-        if (line.diffQty !== 0) {
-          // حركة تسوية بالفرق — والرصيد يبقى المعدود بالظبط
+        // التغيير الحقيقي في الرصيد = المعدود − الرصيد الحالي.
+        // ده مش دايماً = diffQty: لو الجرد على فترة قديمة، المتوقّع بتاع الفترة
+        // غير الرصيد النهارده. diffQty بيفضل للتقرير، والحركة بتسجّل الواقع.
+        const applied = round(line.countedQty - ing.currentQty);
+
+        if (applied !== 0) {
+          // حركة تسوية بالتغيير الفعلي — والرصيد يبقى المعدود بالظبط
           await StockMovement.create(
             [
               {
                 ingredientId: ing._id,
                 type: 'stocktake',
-                qty: line.diffQty,
+                qty: applied,
                 balanceAfter: line.countedQty,
                 unitCost: ing.costPerUnit,
                 refType: 'stocktake',
@@ -270,28 +284,92 @@ router.post(
   })
 );
 
-/** GET /api/stocktakes/:id/export.csv */
-router.get(
-  '/:id/export.csv',
+/**
+ * DELETE /api/stocktakes/:id — مسح الجرد
+ *
+ * الجرد الـ draft بيتشال على طول، مافيش حاجة اتغيّرت بسببه.
+ * الجرد المقفول كان عدّل الأرصدة، فمانمسحوش وسايبين الأرصدة غلط:
+ * بنعمل حركة عكسية بنفس الفرق لكل خامة عشان الرصيد يرجع زي ما كان،
+ * والسجل يفضل زي ما هو — بنضيف عليه مابنمسحش منه.
+ */
+router.delete(
+  '/:id',
   wrap(async (req, res) => {
-    const st = await Stocktake.findById(req.params.id).lean();
+    if (!oid(req.params.id)) return fail(res, 'BAD_ID', 400);
+    const st = await Stocktake.findById(req.params.id);
     if (!st) return fail(res, 'NOT_FOUND', 404);
-    const full = await withIngredients(st);
 
-    sendCSV(res, `stocktake-${String(st._id).slice(-6)}.csv`, full.lines, [
-      { key: 'name', label: 'Ingredient', get: (r) => r.ingredient?.nameAr || '' },
-      { key: 'nameEn', label: 'Ingredient (EN)', get: (r) => r.ingredient?.nameEn || '' },
-      { key: 'unit', label: 'Unit', get: (r) => r.ingredient?.unit || '' },
-      { key: 'openingQty', label: 'Opening' },
-      { key: 'purchasedQty', label: 'Purchased' },
-      { key: 'consumedQty', label: 'Consumed' },
-      { key: 'wasteQty', label: 'Waste' },
-      { key: 'adjustedQty', label: 'Adjustments' },
-      { key: 'expectedQty', label: 'Expected' },
-      { key: 'countedQty', label: 'Counted' },
-      { key: 'diffQty', label: 'Difference' },
-      { key: 'diffValue', label: 'Difference value' },
-    ]);
+    const wasClosed = st.status === 'closed';
+    let reversed = 0;
+
+    await withTx(async (session) => {
+      if (wasClosed) {
+        // بنرجع بالظبط التغيير اللي القفل عمله في الرصيد.
+        // حركة القفل بتسجّل التغيير الفعلي، فالعكس هو نفس الرقم بالسالب.
+        const moves = await StockMovement.find({ refType: 'stocktake', refId: st._id, type: 'stocktake' }).lean();
+
+        for (const mv of moves) {
+          if (!mv.qty) continue;
+          await applyMovement(
+            {
+              ingredientId: mv.ingredientId,
+              delta: -mv.qty,
+              type: 'adjustment',
+              refType: 'stocktake',
+              refId: st._id,
+              userId: req.user.id,
+              note: 'stocktake delete (reversal)',
+            },
+            session
+          );
+          reversed += 1;
+        }
+      }
+      await st.deleteOne(session ? { session } : undefined);
+    });
+
+    await audit({
+      userId: req.user.id,
+      action: 'stocktake.delete',
+      entity: 'Stocktake',
+      entityId: st._id,
+      before: { from: st.from, to: st.to, status: st.status, totalDiffValue: st.totalDiffValue },
+      after: { reversedLines: reversed },
+    });
+
+    res.json({ ok: true, reversedLines: reversed });
+  })
+);
+
+/** GET /api/stocktakes/:id/export.xlsx */
+router.get(
+  '/:id/export.xlsx',
+  wrap(async (req, res) => {
+    const lang = pickLang(req);
+    const doc = await Stocktake.findById(req.params.id).lean();
+    if (!doc) return fail(res, 'NOT_FOUND', 404);
+    const full = await withIngredients(doc);
+
+    await sendXlsx(res, {
+      filename: L(lang, 'الجرد.xlsx', 'stocktake.xlsx'),
+      sheetName: L(lang, 'الجرد', 'Stocktake'),
+      rtl: lang === 'ar',
+      columns: [
+        { key: 'name', header: L(lang, 'الخامة', 'Ingredient'), width: 22, get: (x) => (lang === 'en' ? x.ingredient?.nameEn : x.ingredient?.nameAr) || '' },
+        { key: 'unit', header: L(lang, 'الوحدة', 'Unit'), width: 10, get: (x) => x.ingredient?.unit || '' },
+        { key: 'openingQty', header: L(lang, 'افتتاحي', 'Opening'), type: 'number' },
+        { key: 'purchasedQty', header: L(lang, 'وارد', 'Purchased'), type: 'number' },
+        { key: 'consumedQty', header: L(lang, 'مستهلك', 'Consumed'), type: 'number' },
+        { key: 'wasteQty', header: L(lang, 'هالك', 'Waste'), type: 'number' },
+        { key: 'adjustedQty', header: L(lang, 'تسويات', 'Adjustments'), type: 'number' },
+        { key: 'expectedQty', header: L(lang, 'المتوقّع', 'Expected'), type: 'number' },
+        { key: 'countedQty', header: L(lang, 'المعدود', 'Counted'), type: 'number' },
+        { key: 'diffQty', header: L(lang, 'الفرق', 'Difference'), type: 'number' },
+        { key: 'diffValue', header: L(lang, 'قيمة الفرق', 'Difference value'), type: 'money' },
+      ],
+      rows: full.lines,
+      totals: { name: L(lang, 'الإجمالي', 'Total'), diffValue: doc.totalDiffValue },
+    });
   })
 );
 

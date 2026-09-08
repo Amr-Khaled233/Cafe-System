@@ -6,7 +6,7 @@ import Expense from '../models/Expense.js';
 import { managerOnly } from '../middleware/auth.js';
 import { wrap } from '../utils/errors.js';
 import { resolveRange, TZ } from '../utils/dates.js';
-import { sendCSV } from '../utils/csv.js';
+import { sendXlsx, pickLang, label as L } from '../utils/xlsx.js';
 
 const router = Router();
 router.use(managerOnly); // 🔒 التقرير اليومي للمدير بس
@@ -149,7 +149,8 @@ async function dailyReport(query) {
       staffName: sh?.userId?.name || '',
       startedAt: sh?.startedAt || null,
       endedAt: sh?.endedAt || null,
-      workers: (sh?.workers || []).map((w) => w.name),
+      // كل باريستا بمواعيده — نفس الاسم ممكن يتكرر لو مشي ورجع
+      workers: (sh?.workers || []).map((w) => ({ name: w.name, joinedAt: w.joinedAt || null, leftAt: w.leftAt || null })),
       openingCash: sh?.openingCash ?? null,
       closingCash: sh?.closingCash ?? null,
       difference: sh?.difference ?? null,
@@ -246,26 +247,34 @@ async function dailyReport(query) {
 /** GET /api/reports/daily?from=&to= */
 router.get('/', wrap(async (req, res) => res.json(await dailyReport(req.query))));
 
-/** GET /api/reports/daily/export.csv */
+/** GET /api/reports/daily/export.xlsx */
 router.get(
-  '/export.csv',
+  '/export.xlsx',
   wrap(async (req, res) => {
-    const { rows } = await dailyReport(req.query);
-    sendCSV(res, 'daily-report.csv', rows, [
-      { key: 'day', label: 'Day' },
-      { key: 'orders', label: 'Bills' },
-      { key: 'items', label: 'Items' },
-      { key: 'revenue', label: 'Revenue' },
-      { key: 'discounts', label: 'Discounts' },
-      { key: 'ingredientCost', label: 'Ingredient cost' },
-      { key: 'grossProfit', label: 'Gross profit' },
-      { key: 'expenses', label: 'Expenses' },
-      { key: 'netProfit', label: 'Net profit' },
-      { key: 'purchasedCost', label: 'Stock received' },
-      { key: 'wasteCost', label: 'Waste' },
-      { key: 'shifts', label: 'Shifts', get: (r) => r.shifts.length },
-      { key: 'workers', label: 'Workers', get: (r) => [...new Set(r.shifts.flatMap((s) => s.workers))].join(' / ') },
-    ]);
+    const lang = pickLang(req);
+    const { rows, totals } = await dailyReport(req.query);
+    await sendXlsx(res, {
+      filename: L(lang, 'اليومية.xlsx', 'daily-report.xlsx'),
+      sheetName: L(lang, 'اليومية', 'Daily'),
+      rtl: lang === 'ar',
+      columns: [
+        { key: 'day', header: L(lang, 'اليوم', 'Day'), type: 'date', width: 14 },
+        { key: 'shiftsCount', header: L(lang, 'الشيفتات', 'Shifts'), type: 'int', get: (x) => x.shifts.length },
+        { key: 'orders', header: L(lang, 'الفواتير', 'Bills'), type: 'int' },
+        { key: 'items', header: L(lang, 'الأصناف', 'Items'), type: 'int' },
+        { key: 'revenue', header: L(lang, 'الإيراد', 'Revenue'), type: 'money' },
+        { key: 'discounts', header: L(lang, 'الخصومات', 'Discounts'), type: 'money' },
+        { key: 'ingredientCost', header: L(lang, 'تكلفة الخامات', 'Ingredient cost'), type: 'money' },
+        { key: 'grossProfit', header: L(lang, 'مجمل الربح', 'Gross profit'), type: 'money' },
+        { key: 'expenses', header: L(lang, 'المصروفات', 'Expenses'), type: 'money' },
+        { key: 'netProfit', header: L(lang, 'صافي الربح', 'Net profit'), type: 'money' },
+        { key: 'purchasedCost', header: L(lang, 'اتسلّم', 'Received'), type: 'money' },
+        { key: 'wasteCost', header: L(lang, 'هالك', 'Waste'), type: 'money' },
+        { key: 'workers', header: L(lang, 'الباريستات', 'Baristas'), width: 30, get: (x) => [...new Set(x.shifts.flatMap((s) => s.workers.map((w) => w.name)))].join(' / ') },
+      ],
+      rows,
+      totals: { day: L(lang, 'الإجمالي', 'Total'), ...totals },
+    });
   })
 );
 

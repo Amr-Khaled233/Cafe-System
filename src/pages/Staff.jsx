@@ -109,7 +109,6 @@ export default function Staff() {
               <thead>
                 <tr>
                   <th className="sticky-col">{t('common.name')}</th>
-                  <th>{t('auth.username')}</th>
                   <th>{t('staff.email')}</th>
                   <th>{t('staff.role')}</th>
                   <th>{t('common.status')}</th>
@@ -122,7 +121,6 @@ export default function Staff() {
                 {users.data.map((u) => (
                   <tr key={u._id} className={u.active ? '' : 'opacity-60'}>
                     <td className="sticky-col font-semibold">{u.name}</td>
-                    <td className="font-mono text-xs">{u.username}</td>
                     <td className="text-xs" dir="ltr">
                       {u.email || <span className="text-muted">{t('staff.noEmail')}</span>}
                     </td>
@@ -209,7 +207,6 @@ export default function Staff() {
               <thead>
                 <tr>
                   <th className="sticky-col">{t('workers.name')}</th>
-                  <th>{t('workers.jobTitle')}</th>
                   <th>{t('workers.phone')}</th>
                   <th>{t('common.status')}</th>
                   <th>{t('workers.shiftsCount')}</th>
@@ -221,7 +218,6 @@ export default function Staff() {
                 {workers.data.map((w) => (
                   <tr key={w._id} className={w.active ? '' : 'opacity-60'}>
                     <td className="sticky-col font-semibold">{w.name}</td>
-                    <td>{t('jobTitles.' + (w.jobTitle || 'other'))}</td>
                     <td className="tabular-nums text-muted">{w.phone || '—'}</td>
                     <td>
                       <span className={w.active ? 'badge-ok' : 'badge-out'}>
@@ -411,7 +407,6 @@ function WorkerDialog({ worker, busy, error, onClose, onSubmit }) {
   if (worker && !form) {
     setForm({
       name: worker.name || '',
-      jobTitle: worker.jobTitle || 'barista',
       phone: worker.phone || '',
     });
   }
@@ -447,16 +442,6 @@ function WorkerDialog({ worker, busy, error, onClose, onSubmit }) {
           <input id="wn" className="field" value={form.name} onChange={(e) => set('name', e.target.value)} />
         </div>
         <div>
-          <label className="label" htmlFor="wj">{t('workers.jobTitle')}</label>
-          <select id="wj" className="field" value={form.jobTitle} onChange={(e) => set('jobTitle', e.target.value)}>
-            {['barista', 'kitchen', 'waiter', 'cashier', 'other'].map((j) => (
-              <option key={j} value={j}>
-                {t('jobTitles.' + j)}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div>
           <label className="label" htmlFor="wp">{t('workers.phone')}</label>
           <input id="wp" className="field tabular-nums" value={form.phone} onChange={(e) => set('phone', e.target.value)} />
         </div>
@@ -473,7 +458,6 @@ function UserDialog({ user, busy, error, onClose, onSubmit }) {
   if (user && !form) {
     setForm({
       name: user.name || '',
-      username: user.username || '',
       email: user.email || '',
       password: '',
       role: user.role || 'reception',
@@ -499,7 +483,7 @@ function UserDialog({ user, busy, error, onClose, onSubmit }) {
           <button
             type="button"
             className="btn-primary flex-1"
-            disabled={busy || !form.name || (!editing && (!form.username || !form.password))}
+            disabled={busy || !form.name || !form.email || (!editing && !form.password)}
             onClick={() =>
               onSubmit(
                 editing
@@ -512,7 +496,6 @@ function UserDialog({ user, busy, error, onClose, onSubmit }) {
                     }
                   : {
                       name: form.name,
-                      username: form.username,
                       email: form.email,
                       password: form.password,
                       role: form.role,
@@ -533,21 +516,6 @@ function UserDialog({ user, busy, error, onClose, onSubmit }) {
           <input id="un" className="field" value={form.name} onChange={(e) => set('name', e.target.value)} />
         </div>
 
-        {!editing && (
-          <div>
-            <label className="label" htmlFor="uu">
-              {t('auth.username')}
-            </label>
-            <input
-              id="uu"
-              className="field"
-              autoCapitalize="none"
-              value={form.username}
-              onChange={(e) => set('username', e.target.value)}
-            />
-          </div>
-        )}
-
         <div>
           <label className="label" htmlFor="ue">
             {t('staff.email')}
@@ -561,7 +529,7 @@ function UserDialog({ user, busy, error, onClose, onSubmit }) {
             value={form.email}
             onChange={(e) => set('email', e.target.value)}
           />
-          <p className="mt-1 text-xs text-muted">{t('staff.emailHint')}</p>
+          <p className="mt-1 text-xs text-muted">{t('staff.emailLoginHint')}</p>
         </div>
 
         <div>

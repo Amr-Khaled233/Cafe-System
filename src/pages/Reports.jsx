@@ -76,7 +76,7 @@ function ItemSalesReport() {
             </button>
           ))}
         </div>
-        <ExportButton path={`/reports/item-sales/export.csv${q}`} filename="item-sales.csv" />
+        <ExportButton path={`/reports/item-sales/export.xlsx${q}`} filename="المبيعات-بالصنف.xlsx" />
       </div>
 
       {loading && <SkeletonTable rows={8} cols={7} />}
@@ -141,7 +141,7 @@ function ConsumptionReport() {
     <div className="card">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-muted">{t('reports.clickIngredient')}</p>
-        <ExportButton path={`/reports/consumption/export.csv${q}`} filename="consumption.csv" />
+        <ExportButton path={`/reports/consumption/export.xlsx${q}`} filename="استهلاك-الخامات.xlsx" />
       </div>
 
       {loading && <SkeletonTable rows={8} cols={8} />}
@@ -213,7 +213,7 @@ function OrdersReport() {
           {t('common.results')}: <span className="tabular-nums">{num(data?.total || 0)}</span>
           {data?.totals && <span className="ms-3 tabular-nums">{money(data.totals.revenue)}</span>}
         </p>
-        <ExportButton path={`/reports/orders/export.csv${q}`} filename="orders.csv" />
+        <ExportButton path={`/reports/orders/export.xlsx${q}`} filename="الفواتير.xlsx" />
       </div>
 
       {loading && <SkeletonTable rows={8} cols={7} />}

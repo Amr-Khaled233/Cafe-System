@@ -200,12 +200,14 @@ export function StatCard({ label, value, change, tone = 'default' }) {
   );
 }
 
-/** زرار تصدير CSV — بيستخدم نفس فلاتر الشاشة */
+/**
+ * زرار تصدير إكسل — بيستخدم نفس فلاتر الشاشة.
+ * بيبعت اللغة الحالية عشان عناوين الأعمدة واتجاه الورقة يطلعوا بيها.
+ */
 export function ExportButton({ path, filename }) {
-  const { t } = useI18n();
+  const { t, lang, errorText } = useI18n();
   const [busy, setBusy] = useState(false);
   const { push } = useToast();
-  const { errorText } = useI18n();
 
   return (
     <button
@@ -215,7 +217,8 @@ export function ExportButton({ path, filename }) {
       onClick={async () => {
         setBusy(true);
         try {
-          await api.download(path, filename);
+          const sep = path.includes('?') ? '&' : '?';
+          await api.download(`${path}${sep}lang=${lang}`, filename);
         } catch (e) {
           push({ tone: 'bad', message: errorText(e) });
         } finally {

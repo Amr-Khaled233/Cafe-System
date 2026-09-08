@@ -7,7 +7,7 @@ import { managerOnly } from '../middleware/auth.js';
 import { wrap } from '../utils/errors.js';
 import { buildOrderFilter } from '../filters.js';
 import { resolveRange } from '../utils/dates.js';
-import { sendCSV } from '../utils/csv.js';
+import { sendXlsx, pickLang, label as L } from '../utils/xlsx.js';
 
 const router = Router();
 router.use(managerOnly); // 🔒 كل التقارير للمدير بس
@@ -139,21 +139,28 @@ router.get(
   wrap(async (req, res) => res.json(await itemSales(req.query, req.user)))
 );
 
-/** GET /api/reports/item-sales/export.csv */
+/** GET /api/reports/item-sales/export.xlsx */
 router.get(
-  '/item-sales/export.csv',
+  '/item-sales/export.xlsx',
   wrap(async (req, res) => {
-    const { rows } = await itemSales(req.query, req.user);
-    sendCSV(res, 'item-sales.csv', rows, [
-      { key: 'nameAr', label: 'Item' },
-      { key: 'nameEn', label: 'Item (EN)' },
-      { key: 'categoryNameAr', label: 'Category' },
-      { key: 'qty', label: 'Qty sold' },
-      { key: 'revenue', label: 'Revenue' },
-      { key: 'cost', label: 'Cost' },
-      { key: 'profit', label: 'Profit' },
-      { key: 'marginPct', label: 'Margin %' },
-    ]);
+    const lang = pickLang(req);
+    const { rows, totals } = await itemSales(req.query, req.user);
+    await sendXlsx(res, {
+      filename: L(lang, 'المبيعات-بالصنف.xlsx', 'item-sales.xlsx'),
+      sheetName: L(lang, 'المبيعات بالصنف', 'Sales by item'),
+      rtl: lang === 'ar',
+      columns: [
+        { key: 'name', header: L(lang, 'الصنف', 'Item'), width: 26, get: (x) => (lang === 'en' ? x.nameEn : x.nameAr) },
+        { key: 'category', header: L(lang, 'التصنيف', 'Category'), width: 18, get: (x) => (lang === 'en' ? x.categoryNameEn : x.categoryNameAr) },
+        { key: 'qty', header: L(lang, 'العدد المباع', 'Qty sold'), type: 'int' },
+        { key: 'revenue', header: L(lang, 'الإيراد', 'Revenue'), type: 'money' },
+        { key: 'cost', header: L(lang, 'التكلفة', 'Cost'), type: 'money' },
+        { key: 'profit', header: L(lang, 'مجمل الربح', 'Gross profit'), type: 'money' },
+        { key: 'marginPct', header: L(lang, 'نسبة الربح %', 'Margin %'), type: 'number' },
+      ],
+      rows,
+      totals: { name: L(lang, 'الإجمالي', 'Total'), ...totals },
+    });
   })
 );
 
@@ -259,22 +266,29 @@ router.get(
   wrap(async (req, res) => res.json(await consumption(req.query)))
 );
 
-/** GET /api/reports/consumption/export.csv */
+/** GET /api/reports/consumption/export.xlsx */
 router.get(
-  '/consumption/export.csv',
+  '/consumption/export.xlsx',
   wrap(async (req, res) => {
-    const { rows } = await consumption(req.query);
-    sendCSV(res, 'consumption.csv', rows, [
-      { key: 'nameAr', label: 'Ingredient' },
-      { key: 'nameEn', label: 'Ingredient (EN)' },
-      { key: 'unit', label: 'Unit' },
-      { key: 'openingQty', label: 'Opening' },
-      { key: 'purchasedQty', label: 'Purchased' },
-      { key: 'consumedQty', label: 'Consumed' },
-      { key: 'wasteQty', label: 'Waste' },
-      { key: 'closingQty', label: 'Closing' },
-      { key: 'consumedValue', label: 'Consumed value' },
-    ]);
+    const lang = pickLang(req);
+    const { rows, totals } = await consumption(req.query);
+    await sendXlsx(res, {
+      filename: L(lang, 'استهلاك-الخامات.xlsx', 'consumption.xlsx'),
+      sheetName: L(lang, 'استهلاك الخامات', 'Consumption'),
+      rtl: lang === 'ar',
+      columns: [
+        { key: 'name', header: L(lang, 'الخامة', 'Ingredient'), width: 22, get: (x) => (lang === 'en' ? x.nameEn : x.nameAr) },
+        { key: 'unit', header: L(lang, 'الوحدة', 'Unit'), width: 10 },
+        { key: 'openingQty', header: L(lang, 'افتتاحي', 'Opening'), type: 'number' },
+        { key: 'purchasedQty', header: L(lang, 'وارد', 'Purchased'), type: 'number' },
+        { key: 'consumedQty', header: L(lang, 'مستهلك', 'Consumed'), type: 'number' },
+        { key: 'wasteQty', header: L(lang, 'هالك', 'Waste'), type: 'number' },
+        { key: 'closingQty', header: L(lang, 'ختامي', 'Closing'), type: 'number' },
+        { key: 'consumedValue', header: L(lang, 'قيمة المستهلك', 'Consumed value'), type: 'money' },
+      ],
+      rows,
+      totals: { name: L(lang, 'الإجمالي', 'Total'), consumedValue: totals.consumedValue },
+    });
   })
 );
 
@@ -317,10 +331,11 @@ router.get(
   })
 );
 
-/** GET /api/reports/orders/export.csv */
+/** GET /api/reports/orders/export.xlsx */
 router.get(
-  '/orders/export.csv',
+  '/orders/export.xlsx',
   wrap(async (req, res) => {
+    const lang = pickLang(req);
     const f = await buildOrderFilter(req.query, req.user, { includeVoid: req.query.status === 'void' });
     const rows = await Order.find(f)
       .sort({ closedAt: -1 })
@@ -329,19 +344,24 @@ router.get(
       .populate('userId', 'name')
       .lean();
 
-    sendCSV(res, 'orders.csv', rows, [
-      { key: 'id', label: 'Order', get: (r) => String(r._id).slice(-6).toUpperCase() },
-      { key: 'openedAt', label: 'Opened', get: (r) => new Date(r.openedAt).toISOString() },
-      { key: 'closedAt', label: 'Closed', get: (r) => (r.closedAt ? new Date(r.closedAt).toISOString() : '') },
-      { key: 'table', label: 'Table', get: (r) => r.tableId?.number ?? '' },
-      { key: 'user', label: 'Staff', get: (r) => r.userId?.name || '' },
-      { key: 'status', label: 'Status' },
-      { key: 'paymentMethod', label: 'Payment' },
-      { key: 'items', label: 'Items', get: (r) => r.items.reduce((s, i) => s + i.qty, 0) },
-      { key: 'subtotal', label: 'Subtotal' },
-      { key: 'discount', label: 'Discount', get: (r) => round(r.subtotal - r.total) },
-      { key: 'total', label: 'Total' },
-    ]);
+    await sendXlsx(res, {
+      filename: L(lang, 'الفواتير.xlsx', 'orders.xlsx'),
+      sheetName: L(lang, 'الفواتير', 'Bills'),
+      rtl: lang === 'ar',
+      columns: [
+        { key: 'no', header: L(lang, 'رقم الفاتورة', 'Bill no.'), width: 14, get: (x) => String(x._id).slice(-6).toUpperCase() },
+        { key: 'closedAt', header: L(lang, 'التاريخ', 'Date'), type: 'datetime', width: 18, get: (x) => x.closedAt || x.openedAt },
+        { key: 'table', header: L(lang, 'الطاولة', 'Table'), type: 'int', get: (x) => x.tableId?.number ?? null },
+        { key: 'user', header: L(lang, 'الكاشير', 'Cashier'), width: 18, get: (x) => x.userId?.name || '' },
+        { key: 'status', header: L(lang, 'الحالة', 'Status'), width: 12 },
+        { key: 'paymentMethod', header: L(lang, 'طريقة الدفع', 'Payment'), width: 14 },
+        { key: 'items', header: L(lang, 'عدد الأصناف', 'Items'), type: 'int', get: (x) => x.items.reduce((s, i) => s + i.qty, 0) },
+        { key: 'subtotal', header: L(lang, 'المجموع', 'Subtotal'), type: 'money' },
+        { key: 'discount', header: L(lang, 'الخصم', 'Discount'), type: 'money', get: (x) => round(x.subtotal - x.total) },
+        { key: 'total', header: L(lang, 'الإجمالي', 'Total'), type: 'money' },
+      ],
+      rows,
+    });
   })
 );
 

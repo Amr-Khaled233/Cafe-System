@@ -45,7 +45,7 @@ export default function Inventory() {
   return (
     <div className="space-y-4">
       <PageHeader title={t('inventory.title')}>
-        <ExportButton path="/inventory/export.csv" filename="inventory.csv" />
+        <ExportButton path="/inventory/export.xlsx" filename="المخزون.xlsx" />
         <button type="button" className="btn-primary btn-sm" onClick={() => setCreateOpen(true)}>
           {t('inventory.addIngredient')}
         </button>
@@ -153,24 +153,6 @@ export default function Inventory() {
       <div className="card">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-bold">{t('inventory.lowTitle')}</h2>
-          <div className="flex items-center gap-2">
-            <label className="text-xs text-muted" htmlFor="days">
-              {t('inventory.coverDays')}
-            </label>
-            <input
-              id="days"
-              type="number"
-              min="1"
-              max="90"
-              className="field w-20 tabular-nums"
-              value={get('days') || 7}
-              onChange={(e) => set('days', e.target.value)}
-            />
-            <ExportButton
-              path={`/inventory/low/export.csv${qs({ days: get('days') || 7 })}`}
-              filename="purchase-list.csv"
-            />
-          </div>
         </div>
 
         {low.loading && <SkeletonTable rows={5} cols={5} />}
@@ -185,6 +167,7 @@ export default function Inventory() {
                     <th className="sticky-col">{t('common.ingredient')}</th>
                     <th>{t('inventory.currentQty')}</th>
                     <th>{t('inventory.minQty')}</th>
+                    <th>{t('inventory.shortBy')}</th>
                     <th>{t('inventory.dailyAvg')}</th>
                     <th>{t('inventory.suggestedQty')}</th>
                     <th>{t('inventory.suggestedCost')}</th>
@@ -196,6 +179,10 @@ export default function Inventory() {
                       <td className="sticky-col font-semibold">{name(r)}</td>
                       <td className="tabular-nums">{qty(r.currentQty, r.unit)}</td>
                       <td className="tabular-nums text-muted">{qty(r.minQty, r.unit)}</td>
+                      {/* ناقصلي قد إيه بالظبط = حد التنبيه − الرصيد الحالي */}
+                      <td className="tabular-nums font-bold text-bad">
+                        {r.currentQty >= r.minQty ? '—' : qty(r.minQty - r.currentQty, r.unit)}
+                      </td>
                       <td className="tabular-nums">{qty(r.dailyAvg, r.unit)}</td>
                       <td className="tabular-nums font-bold">{qty(r.suggestedQty, r.unit)}</td>
                       <td className="tabular-nums">{money(r.suggestedCost)}</td>

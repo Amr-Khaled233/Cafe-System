@@ -8,11 +8,9 @@ import { rx, oid } from '../filters.js';
 
 const router = Router();
 
-const JOB_TITLES = ['barista', 'kitchen', 'waiter', 'cashier', 'other'];
-
 /**
- * GET /api/workers
- * متاح للدورين — الريسبشن محتاج القايمة عشان يختار مين موجود في شيفته.
+ * GET /api/workers — الباريستات
+ * متاح للدورين: الكاشير محتاج القايمة عشان يحدد مين موجود في شيفته.
  * بيرجّع النشطين بس، إلا لو المدير طلب الكل.
  */
 router.get(
@@ -21,14 +19,13 @@ router.get(
     const f = {};
     const wantsAll = req.query.active === 'all' && req.user.role === 'manager';
     if (!wantsAll) f.active = true;
-    if (req.query.jobTitle && JOB_TITLES.includes(req.query.jobTitle)) f.jobTitle = req.query.jobTitle;
     if (req.query.q) f.name = rx(req.query.q);
 
     const workers = await Worker.find(f).sort({ name: 1 }).lean();
 
-    // 🔒 الريسبشن مايشوفش التليفونات والملاحظات — محتاج الاسم والوظيفة بس
+    // 🔒 الكاشير مايشوفش التليفونات والملاحظات — محتاج الاسم بس
     if (req.user.role !== 'manager') {
-      return res.json(workers.map((w) => ({ _id: w._id, name: w.name, jobTitle: w.jobTitle })));
+      return res.json(workers.map((w) => ({ _id: w._id, name: w.name })));
     }
 
     // للمدير: كم شيفت اشتغله كل واحد
@@ -48,7 +45,7 @@ router.get(
   })
 );
 
-/** POST /api/workers (مدير) { name, jobTitle, phone, note } */
+/** POST /api/workers (مدير) { name, phone, note } */
 router.post(
   '/',
   managerOnly,
@@ -56,12 +53,8 @@ router.post(
     const name = String(req.body?.name || '').trim();
     if (!name) return fail(res, 'MISSING_NAME', 400);
 
-    const jobTitle = req.body?.jobTitle || 'barista';
-    if (!JOB_TITLES.includes(jobTitle)) return fail(res, 'INVALID_JOB_TITLE', 400);
-
     const worker = await Worker.create({
       name,
-      jobTitle,
       phone: String(req.body?.phone || '').trim(),
       note: String(req.body?.note || '').trim(),
     });
@@ -85,10 +78,6 @@ router.patch(
       if (!n) return fail(res, 'MISSING_NAME', 400);
       patch.name = n;
     }
-    if (req.body?.jobTitle !== undefined) {
-      if (!JOB_TITLES.includes(req.body.jobTitle)) return fail(res, 'INVALID_JOB_TITLE', 400);
-      patch.jobTitle = req.body.jobTitle;
-    }
     for (const k of ['phone', 'note']) {
       if (req.body?.[k] !== undefined) patch[k] = String(req.body[k]).trim();
     }
@@ -107,7 +96,7 @@ router.patch(
   })
 );
 
-/** GET /api/workers/:id/shifts (مدير) — الشيفتات اللي العامل ده اشتغلها */
+/** GET /api/workers/:id/shifts (مدير) — الشيفتات اللي الباريستا ده اشتغلها */
 router.get(
   '/:id/shifts',
   managerOnly,
